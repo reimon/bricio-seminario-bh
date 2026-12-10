@@ -6,4 +6,4 @@ services:
     container_name: bricio-seminario-bh
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-80}:80"
+      - "${APP_PORT:-8080}:80"

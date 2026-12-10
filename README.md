@@ -64,10 +64,10 @@ cd bricio-seminario-bh
 docker compose up -d --build
 ```
 
-* Para rodar em outra porta (ex.: `8080`, caso já tenha Nginx/Traefik/Caddy na porta `80` da VPS):
+* Por padrão o container sobe na porta **8080** (`http://SEU_IP_VPS:8080/`). Se quiser outra porta, defina `APP_PORT`:
 
 ```bash
-APP_PORT=8080 docker compose up -d --build
+APP_PORT=8090 docker compose up -d --build
 ```
 
 * Para atualizar depois de um `git pull`:
