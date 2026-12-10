@@ -7,6 +7,8 @@ Sistema web estático (leve, rápido, sem necessidade de build ou banco de dados
 * **Mapa interativo (Leaflet):** mapa claro (OpenFreeMap), com opção de OpenStreetMap, Esri e satélite, anéis de 1 a 4 km, Linha 1 do Metrô, faixas de aluguel nos 23 bairros, 10 igrejas IPB e as imobiliárias com endereço físico. O botão **Ampliar mapa** abre o mapa na tela toda (Esc ou **Reduzir** para voltar).
 * **Rotas pelas ruas (OSRM / FOSSGIS):** trajeto a pé ou de carro até a Rua Joviano Naves, 301, com atalhos para Google Maps e Waze. Nos bairros, a rota sai do centro do bairro.
 * **Filtro de orçamento e Top 3:** tipo de imóvel, orçamento mensal total e meio de transporte, com opção de evitar a travessia do Anel Rodoviário a pé.
+* **Anúncios reais:** 217 anúncios de aluguel do QuintoAndar vistos em 10/12/2026, com preço, rua e link. Aparecem no mapa (na rua do anúncio) e na aba "Anúncios Reais", seguindo os filtros do topo. Imóveis saem do ar rápido: confira o link. Para atualizar, refaça a coleta e troque `js/anuncios.js`.
+* **Vídeo "Como usar":** botão no topo abre um vídeo de 47 s explicando o guia (`assets/video/`).
 * **Referências de preço:** 67 perfis típicos por bairro com valores **estimados**. Não são anúncios, e os pinos no mapa têm posição aproximada no bairro. O preço da moradia no campus aparece como "a consultar".
 * **Busca para alugar:** links por bairro nos portais e 18 imobiliárias locais com mensagem de WhatsApp pronta.
 * **Caderno de imóveis:** anúncios reais com data de verificação, custo mensal, custo de entrada, garantia, nota da visita e itens para o Elyan (escola, posto de saúde, pediatra). Permite comparar até 3 imóveis.

@@ -1427,3 +1427,67 @@ html:not(.map-expanded) #btn-map-details {
     display: none;
   }
 }
+
+/* Anúncio real (QuintoAndar): etiqueta com o preço na rua do anúncio */
+.pin-anuncio {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #A3472A;
+  color: #FFFFFF;
+  border: 2px solid #FFFFFF;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.pin-anuncio-dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+}
+
+.pin-anuncio-dot span {
+  display: none;
+}
+
+.pin-anuncio.pin-selected {
+  transform: translate(-50%, -50%) scale(1.15);
+  outline: 3px solid rgba(163, 71, 42, 0.35);
+}
+
+/* Vídeo "Como usar" (vertical, formato de celular) */
+.video-dialog {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: #191B1A;
+  width: min(92vw, calc((100dvh - 120px) * 9 / 16));
+  max-width: 460px;
+  overflow: hidden;
+}
+
+.video-dialog::backdrop {
+  background: rgba(10, 12, 11, 0.72);
+}
+
+.video-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  color: #FFFFFF;
+  font-size: 14px;
+}
+
+.video-dialog video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #000;
+}

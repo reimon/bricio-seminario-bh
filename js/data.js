@@ -1,5 +1,9 @@
 // Dados consolidados — Região do Seminário Rev. Denoel Nicodemos Eller (BH)
 
+import { ANUNCIOS_RAW } from './anuncios.js?v=3';
+
+export { ANUNCIOS_COLETA } from './anuncios.js?v=3';
+
 export const SEMINARIO = {
   id: 'seminario',
   name: 'Seminário Presbiteriano Rev. Denoel Nicodemos Eller (RDNE)',
@@ -2764,6 +2768,39 @@ export const IMOVEIS_CATALOGO_GEO = IMOVEIS_CATALOGO.map(item => {
     lng: base.lng,
     pinLat: +(base.lat + Math.sin(angle) * radius).toFixed(6),
     pinLng: +(base.lng + Math.cos(angle) * radius * 1.08).toFixed(6)
+  });
+});
+
+// Anúncios reais. lat/lng é a rua do anúncio (ou o centro do bairro, quando a rua não foi achada no mapa);
+// pinLat/pinLng só afastam pinos da mesma rua para não ficarem um em cima do outro.
+const ANUNCIO_SLOTS = new Map();
+
+function anuncioModalidade(a) {
+  if (/kitnet|studio/.test(a.tipo) || a.quartos === 1) return '1q';
+  if (a.quartos === 2) return '2q';
+  return '3q';
+}
+
+function anuncioTitle(a) {
+  const tipo = a.tipo === 'kitnet/studio' ? 'Kitnet / studio' : a.tipo.charAt(0).toUpperCase() + a.tipo.slice(1);
+  const quartos = a.quartos ? `${a.quartos} ${a.quartos === 1 ? 'quarto' : 'quartos'}` : '';
+  return [tipo, quartos, a.area ? `${a.area} m²` : ''].filter(Boolean).join(' · ');
+}
+
+export const ANUNCIOS = ANUNCIOS_RAW.map(a => {
+  const key = `${a.lat},${a.lng}`;
+  const slot = ANUNCIO_SLOTS.get(key) || 0;
+  ANUNCIO_SLOTS.set(key, slot + 1);
+  const angle = slot * 2.399963;
+  const radius = slot ? (a.prec === 'bairro' ? 0.0016 : 0.0004) + slot * 0.00012 : 0;
+  return withDist({
+    ...a,
+    type: 'anuncio',
+    modalidade: anuncioModalidade(a),
+    title: anuncioTitle(a),
+    short: anuncioTitle(a),
+    pinLat: +(a.lat + Math.sin(angle) * radius).toFixed(6),
+    pinLng: +(a.lng + Math.cos(angle) * radius * 1.08).toFixed(6)
   });
 });
 

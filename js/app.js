@@ -4,6 +4,8 @@ import {
   OPCOES_MORADIA,
   IMOVEIS_CATALOGO,
   IMOVEIS_CATALOGO_GEO,
+  ANUNCIOS,
+  ANUNCIOS_COLETA,
   IGREJAS,
   IMOBILIARIAS,
   ESTACOES_METRO,
@@ -32,6 +34,7 @@ const ALL_ENTITIES = [
   { ...SEMINARIO, straightKm: 0, estRoadKm: 0, walkMin: 0, bikeMin: 0, carMin: 0 },
   ...BAIRROS,
   ...IMOVEIS_CATALOGO_GEO,
+  ...ANUNCIOS,
   ...IGREJAS,
   ...IMOBILIARIAS,
   ...ESTACOES_METRO
@@ -82,6 +85,9 @@ const state = {
   imovelFilter: 'all',
   imovelSort: 'price',
   imovelSearch: '',
+  anuncioScope: 'perfil', // 'perfil' (filtros do topo) | 'todos'
+  anuncioSort: 'price',
+  anuncioSearch: '',
   editingId: null,
   pendingImport: null,
   persisted: loadPersisted()
@@ -155,9 +161,9 @@ function fallbackCopy(text, label) {
 }
 
 function gmapsRouteUrl(item, travelMode = 'walking') {
-  const origin = item.address
-    ? encodeURIComponent(item.address)
-    : encodeURIComponent(`Bairro ${item.name}, Belo Horizonte - MG`);
+  let origin = encodeURIComponent(`Bairro ${item.name}, Belo Horizonte - MG`);
+  if (item.address) origin = encodeURIComponent(item.address);
+  else if (item.type === 'anuncio') origin = encodeURIComponent(`${item.rua ? `${item.rua}, ` : ''}${item.bairro}, Belo Horizonte - MG`);
   const dest = encodeURIComponent('Rua Joviano Naves, 301 - Palmares, Belo Horizonte - MG');
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=${travelMode}`;
 }
@@ -250,8 +256,24 @@ function buildWhatsAppMessage(bairroName = '') {
 
 let mapCtrl = null;
 
+// "Floresta" e "Colégio Batista" aparecem juntos na lista de bairros
+const BAIRRO_BY_NAME = new Map(BAIRROS.flatMap(b => b.name.split(' / ').map(n => [n, b])));
+
+// Anúncio real dentro dos filtros do topo: tipo de moradia, orçamento total e meio de transporte
+function anuncioFits(a, ranked) {
+  if (a.modalidade !== state.roomMode) return false;
+  if (state.maxTotalBudget < 5500 && a.total > state.maxTotalBudget) return false;
+  if (state.commuteMode === 'any') return true;
+  const b = BAIRRO_BY_NAME.get(a.bairro);
+  if (b) return ranked.find(r => r.id === b.id).fitsCommute;
+  return state.commuteMode === 'car' && a.carMin <= 15;
+}
+
+let rankedCache = [];
+
 function syncDecisionUI() {
   const ranked = getRankedBairros();
+  rankedCache = ranked;
   const matching = ranked.filter(b => b.fitsAll);
   const matchSet = new Set(matching.map(b => b.id));
 
@@ -294,6 +316,7 @@ function syncDecisionUI() {
       roomMode: state.roomMode,
       matchSet,
       commuteBairros: new Set(ranked.filter(b => b.fitsCommute).map(b => b.name)),
+      anuncioIds: new Set(ANUNCIOS.filter(a => anuncioFits(a, ranked)).map(a => a.id)),
       selectedId: state.selectedId,
       maxTotalBudget: state.maxTotalBudget
     });
@@ -303,6 +326,7 @@ function syncDecisionUI() {
   renderOpcoesMoradia();
   renderInspector();
   if (state.tab === 'imoveis') renderImoveisTab();
+  if (state.tab === 'anuncios') renderAnunciosTab();
   if (state.tab === 'bairros') renderBairrosTab();
   if (state.tab === 'imobiliarias') renderImobiliariasTab();
   if (state.tab === 'comparar') renderCompareTab();
@@ -311,6 +335,7 @@ function syncDecisionUI() {
 
 function updateNavCounts() {
   document.getElementById('count-imoveis').textContent = IMOVEIS_CATALOGO.length;
+  document.getElementById('count-anuncios').textContent = ANUNCIOS.length;
   document.getElementById('count-bairros').textContent = BAIRROS.length;
   document.getElementById('count-compare').textContent = state.persisted.compare.length + state.persisted.compareListings.length;
   document.getElementById('count-caderno').textContent = state.persisted.listings.length;
@@ -424,6 +449,7 @@ function renderInspector() {
   let badgeHtml = '';
   if (item.type === 'objetivo') badgeHtml = '<span class="badge badge-green">Objetivo Central · Seminário</span>';
   else if (item.type === 'moradia') badgeHtml = `<span class="badge badge-green">${item.modalidadeLabel} · ${item.bairro}</span>`;
+  else if (item.type === 'anuncio') badgeHtml = `<span class="badge badge-red">Anúncio real · ${esc(item.bairro)}</span>`;
   else if (item.type === 'bairro') badgeHtml = item.group === 'divisa'
     ? '<span class="badge badge-green">Bairro · Divisa Direta</span>'
     : '<span class="badge badge-blue">Bairro · 5 a 15 min</span>';
@@ -446,7 +472,8 @@ function renderInspector() {
     const sourceTag = r?.loading
       ? 'Calculando rota real pelas ruas...'
       : (r?.isRealStreet ? 'Rota real pelas ruas (OpenStreetMap)' : 'Estimativa a partir da distância em linha reta');
-    const originNote = item.type === 'bairro' || item.type === 'moradia' ? ' · saindo do centro do bairro' : '';
+    const fromBairro = item.type === 'bairro' || item.type === 'moradia' || (item.type === 'anuncio' && item.prec === 'bairro');
+    const originNote = fromBairro ? ' · saindo do centro do bairro' : (item.type === 'anuncio' ? ' · saindo da rua do anúncio' : '');
 
     routeHtml = `
       <div class="route-box">
@@ -469,7 +496,31 @@ function renderInspector() {
   }
 
   let detailsHtml = '';
-  if (item.type === 'moradia') {
+  if (item.type === 'anuncio') {
+    detailsHtml = `
+      <div class="alert-box"><strong>Anúncio real do QuintoAndar, visto em ${fmtDate(ANUNCIOS_COLETA)}.</strong> Pode já ter sido alugado: confira no link antes de contar com ele.${item.prec === 'bairro' ? ' A rua não foi achada no mapa, então o pino fica no centro do bairro.' : ''}</div>
+      <div class="metric-grid">
+        <div class="metric-box">
+          <div class="metric-label">Total/mês no anúncio</div>
+          <div class="metric-val" style="color:var(--brand);">${fmtMoney(item.total)}</div>
+          <div class="metric-sub">aluguel ${fmtMoney(item.aluguel)} + condomínio, IPTU e taxas</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Imóvel</div>
+          <div class="metric-val" style="font-size:13px;">${esc(item.title)}</div>
+          <div class="metric-sub">${item.vagas === null ? 'vaga não informada' : (item.vagas ? `${item.vagas} vaga${item.vagas > 1 ? 's' : ''}` : 'sem vaga')}${item.mobiliado ? ' · mobiliado' : ''}</div>
+        </div>
+      </div>
+      <div class="info-list">
+        <div class="info-row"><strong>Endereço</strong><span>${item.rua ? `${esc(item.rua)}, ` : ''}${esc(item.bairro)} (número só no anúncio)</span></div>
+      </div>
+      <div class="card-divider">
+        <a class="btn btn-primary btn-sm" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Ver anúncio no QuintoAndar</a>
+        <a class="btn btn-secondary btn-sm" href="${gmapsRouteUrl(item, 'walking')}" target="_blank" rel="noopener noreferrer">Rota Google Maps</a>
+        <button class="btn btn-secondary btn-sm" data-save-anuncio="${item.id}">+ Caderno</button>
+      </div>
+    `;
+  } else if (item.type === 'moradia') {
     const total = monthlyTotal(item);
     const waText = encodeURIComponent(`Olá! Vi a referência "${item.title}" (${item.bairro}, ${item.rua}) e gostaria de verificar unidades disponíveis para locação próximo ao Seminário RDNE. Podemos conversar?`);
     detailsHtml = `
@@ -664,7 +715,7 @@ function renderInspector() {
     <div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         ${badgeHtml}
-        ${item.id !== SEMINARIO.id ? `
+        ${item.id !== SEMINARIO.id && item.type !== 'anuncio' ? `
           <button class="btn btn-xs ${isFav ? 'btn-soft' : 'btn-secondary'}" data-toggle-fav="${item.id}">
             ${isFav ? 'Favorito salvo' : 'Favoritar'}
           </button>
@@ -705,6 +756,7 @@ function renderInspector() {
   });
 
   panel.querySelector('[data-save-moradia]')?.addEventListener('click', () => saveReference(item));
+  panel.querySelector('[data-save-anuncio]')?.addEventListener('click', () => saveAnuncio(item));
 
   document.getElementById('copy-inspector-btn')?.addEventListener('click', () => {
     const lines = [item.name || item.title];
@@ -880,6 +932,63 @@ function renderImoveisTab() {
 }
 
 // TAB 2: Bairros & Aluguéis
+function renderAnunciosTab() {
+  const grid = document.getElementById('anuncios-grid');
+  const q = state.anuncioSearch.trim().toLowerCase();
+  const ranked = rankedCache.length ? rankedCache : getRankedBairros();
+  const list = ANUNCIOS.filter(a => {
+    if (state.anuncioScope === 'perfil' && !anuncioFits(a, ranked)) return false;
+    return !q || `${a.title} ${a.bairro} ${a.rua || ''}`.toLowerCase().includes(q);
+  }).sort((a, b) => state.anuncioSort === 'dist' ? a.straightKm - b.straightKm : a.total - b.total);
+
+  document.getElementById('anuncios-resumo').textContent = state.anuncioScope === 'perfil'
+    ? `${list.length} de ${ANUNCIOS.length} anúncios combinam com ${roomModeLabel()}, ${state.maxTotalBudget >= 5500 ? 'sem limite de orçamento' : `até ${fmtMoney(state.maxTotalBudget)}/mês`} e o meio de transporte escolhidos no topo.`
+    : `Mostrando ${list.length} de ${ANUNCIOS.length} anúncios, sem os filtros do topo.`;
+
+  if (!list.length) {
+    grid.innerHTML = `<div class="card" style="grid-column:1/-1;padding:28px;text-align:center;color:var(--ink-secondary);">${state.roomMode === 'quarto' && state.anuncioScope === 'perfil' ? 'O QuintoAndar não anuncia quartos em república. Para quarto, veja as referências de preço e o WebQuarto.' : 'Nenhum anúncio com esses filtros. Aumente o orçamento no topo, mude o tipo de moradia ou clique em "Todos os anúncios".'}</div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map(a => `
+    <article class="card card-hover entity-card">
+      <div>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <span class="badge badge-red">Anúncio real</span>
+            <span class="badge badge-blue">${esc(a.bairro)}</span>
+            ${a.mobiliado ? '<span class="badge badge-slate">Mobiliado</span>' : ''}
+          </div>
+          <div style="text-align:right;">
+            <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;color:var(--brand);">${fmtMoney(a.total)}/mês</div>
+            <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted);">aluguel ${fmtMoney(a.aluguel)} + taxas</div>
+          </div>
+        </div>
+        <h3 style="font-family:var(--font-serif);font-size:19px;margin:0 0 4px;">${esc(a.title)}</h3>
+        <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:6px;">${a.rua ? `${esc(a.rua)} · ` : ''}${esc(a.bairro)}${a.vagas ? ` · ${a.vagas} vaga${a.vagas > 1 ? 's' : ''}` : ''}</div>
+        <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-secondary);">
+          ${fmtKm(a.straightKm)} reta do Seminário · ~${a.walkMin} min a pé · ~${a.carMin} min carro${a.prec === 'bairro' ? ' (do centro do bairro)' : ''}
+        </div>
+      </div>
+      <div class="card-divider">
+        <a class="btn btn-primary btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Ver anúncio</a>
+        <button class="btn btn-secondary btn-sm" data-an-map="${a.id}">Mapa</button>
+        <button class="btn btn-secondary btn-sm" data-an-save="${a.id}">+ Caderno</button>
+      </div>
+    </article>
+  `).join('');
+
+  grid.querySelectorAll('[data-an-map]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectEntity(btn.dataset.anMap, { fly: true, switchToMap: true });
+      document.getElementById('map-anchor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  grid.querySelectorAll('[data-an-save]').forEach(btn => {
+    btn.addEventListener('click', () => saveAnuncio(ENTITY_MAP.get(btn.dataset.anSave)));
+  });
+}
+
 function renderBairrosTab() {
   let list = getRankedBairros();
   const q = state.bairroSearch.toLowerCase().trim();
@@ -1069,6 +1178,23 @@ function saveReference(it) {
     estimated: true,
     walkMin: it.campus ? 0 : null
   }, 'Referência salva no caderno. Edite quando achar o anúncio real.');
+}
+
+function saveAnuncio(a) {
+  if (state.persisted.listings.some(l => l.url === a.url)) {
+    showToast('Este anúncio já está no caderno');
+    return;
+  }
+  addListing({
+    title: a.title,
+    bairro: a.bairro,
+    rent: a.aluguel,
+    cond: a.total - a.aluguel,
+    contact: 'QuintoAndar',
+    url: a.url,
+    notes: `${a.rua ? `${a.rua}. ` : ''}No anúncio, o total de ${fmtMoney(a.total)} soma aluguel, condomínio, IPTU e taxas.`,
+    checkedAt: ANUNCIOS_COLETA
+  }, 'Anúncio salvo no caderno');
 }
 
 function checkedBadge(it) {
@@ -1548,6 +1674,7 @@ function switchTab(tab) {
 
   if (tab === 'mapa') mapCtrl?.invalidateSize();
   else if (tab === 'imoveis') renderImoveisTab();
+  else if (tab === 'anuncios') renderAnunciosTab();
   else if (tab === 'bairros') renderBairrosTab();
   else if (tab === 'imobiliarias') renderImobiliariasTab();
   else if (tab === 'comparar') renderCompareTab();
@@ -1636,6 +1763,16 @@ function initEvents() {
   });
 
   document.getElementById('btn-reset-map').addEventListener('click', () => mapCtrl?.resetView());
+  const videoDialog = document.getElementById('video-guia');
+  const videoPlayer = document.getElementById('video-guia-player');
+  document.getElementById('btn-video-guia').addEventListener('click', () => {
+    videoDialog.showModal();
+    videoPlayer.play().catch(() => {});
+  });
+  videoDialog.querySelector('[data-close-video]').addEventListener('click', () => videoDialog.close());
+  videoDialog.addEventListener('click', e => { if (e.target === videoDialog) videoDialog.close(); });
+  videoDialog.addEventListener('close', () => videoPlayer.pause());
+
   document.getElementById('btn-expand-map').addEventListener('click', () => setMapExpanded(!mapExpanded));
   document.getElementById('btn-map-details').addEventListener('click', e => {
     setMapDetails(e.currentTarget.getAttribute('aria-expanded') !== 'true');
@@ -1644,7 +1781,7 @@ function initEvents() {
     if (!document.fullscreenElement) setMapExpanded(false);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') setMapExpanded(false);
+    if (e.key === 'Escape' && !videoDialog.open) setMapExpanded(false);
   });
 
   document.querySelectorAll('[data-ifilter]').forEach(btn => {
@@ -1653,6 +1790,21 @@ function initEvents() {
       document.querySelectorAll('[data-ifilter]').forEach(b => b.classList.toggle('active', b === btn));
       renderImoveisTab();
     });
+  });
+  document.querySelectorAll('[data-anscope]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.anuncioScope = btn.dataset.anscope;
+      document.querySelectorAll('[data-anscope]').forEach(b => b.classList.toggle('active', b === btn));
+      renderAnunciosTab();
+    });
+  });
+  document.getElementById('anuncio-search').addEventListener('input', e => {
+    state.anuncioSearch = e.target.value;
+    renderAnunciosTab();
+  });
+  document.getElementById('anuncio-sort').addEventListener('change', e => {
+    state.anuncioSort = e.target.value;
+    renderAnunciosTab();
   });
   document.getElementById('imovel-search')?.addEventListener('input', e => {
     state.imovelSearch = e.target.value;

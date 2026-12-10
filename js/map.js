@@ -2,6 +2,7 @@ import {
   SEMINARIO,
   BAIRROS,
   IMOVEIS_CATALOGO_GEO,
+  ANUNCIOS,
   IGREJAS,
   IMOBILIARIAS,
   ESTACOES_METRO,
@@ -41,6 +42,7 @@ export class RealMapController {
       metroLine: null,
       bairros: null,
       moradias: null,
+      anuncios: null,
       igrejas: null,
       imobiliarias: null,
       metro: null,
@@ -51,6 +53,7 @@ export class RealMapController {
       rings: true,
       bairros: true,
       moradias: true,
+      anuncios: true,
       igrejas: true,
       imobiliarias: true,
       metro: true
@@ -120,6 +123,7 @@ export class RealMapController {
     this.layers.route = L.layerGroup().addTo(this.map);
     this.layers.bairros = L.layerGroup().addTo(this.map);
     this.layers.moradias = L.layerGroup().addTo(this.map);
+    this.layers.anuncios = L.layerGroup().addTo(this.map);
     this.layers.igrejas = L.layerGroup().addTo(this.map);
     this.layers.imobiliarias = L.layerGroup().addTo(this.map);
     this.layers.metro = L.layerGroup().addTo(this.map);
@@ -136,6 +140,7 @@ export class RealMapController {
       if (this._lastFilterArgs) {
         this.updateMoradiaMarkers(this._lastFilterArgs);
       }
+      if (this._lastAnuncioArgs) this.updateAnuncioMarkers(this._lastAnuncioArgs);
     });
   }
 
@@ -344,7 +349,36 @@ export class RealMapController {
     });
   }
 
-  updateBairroMarkers({ roomMode, matchSet, commuteBairros, selectedId, maxTotalBudget }) {
+  // Anúncios reais: só os que passam nos filtros (visibleIds), mais o que estiver aberto nos detalhes
+  updateAnuncioMarkers({ visibleIds, selectedId }) {
+    const L = window.L;
+    this._lastAnuncioArgs = { visibleIds, selectedId };
+    this.layers.anuncios.clearLayers();
+    const showLabel = (this.map ? this.map.getZoom() : 14) >= 15;
+
+    ANUNCIOS.forEach(a => {
+      const selected = a.id === selectedId;
+      if (!visibleIds.has(a.id) && !selected) return;
+      const price = a.total >= 1000 ? `R$ ${(a.total / 1000).toFixed(1).replace('.', ',')}k` : `R$ ${a.total}`;
+      const m = L.marker([a.pinLat, a.pinLng], {
+        zIndexOffset: selected ? 1150 : 600,
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="pin-anuncio ${selected ? 'pin-selected' : ''} ${showLabel || selected ? '' : 'pin-anuncio-dot'}"><span>${price}</span></div>`,
+          iconSize: [0, 0]
+        })
+      });
+      m.bindTooltip(`<strong>${a.title}</strong><br>${a.rua ? `${a.rua} · ` : ''}${a.bairro}<br>R$ ${a.total.toLocaleString('pt-BR')}/mês no total · anúncio real`, {
+        direction: 'top',
+        offset: [0, -12]
+      });
+      m.on('click', () => this.onSelect(a.id));
+      m.addTo(this.layers.anuncios);
+      this.markers.set(a.id, m);
+    });
+  }
+
+  updateBairroMarkers({ roomMode, matchSet, commuteBairros, anuncioIds, selectedId, maxTotalBudget }) {
     const L = window.L;
     this.selectedId = selectedId;
     this.layers.bairros.clearLayers();
@@ -362,6 +396,7 @@ export class RealMapController {
     });
 
     this.updateMoradiaMarkers({ roomMode, maxTotalBudget, commuteBairros, selectedId });
+    this.updateAnuncioMarkers({ visibleIds: anuncioIds, selectedId });
 
     // Update highlight on non-bairro markers
     IGREJAS.forEach(ch => {

@@ -33,6 +33,9 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="btn-video-guia" type="button" class="btn btn-dark btn-sm" aria-haspopup="dialog">
+          <span aria-hidden="true">▶</span> Como usar (vídeo)
+        </button>
         <a class="btn btn-primary btn-sm" href="https://wa.me/553172405524?text=Ol%C3%A1!%20Gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20alojamento%2Fapartamentos%20do%20Semin%C3%A1rio%20RDNE%20e%20indica%C3%A7%C3%B5es%20de%20moradia%20pr%C3%B3ximas." target="_blank" rel="noopener noreferrer">
           WhatsApp Seminário
         </a>
@@ -46,6 +49,18 @@
     </div>
   </header>
 
+  <!-- Vídeo de apresentação: como usar o guia -->
+  <dialog id="video-guia" class="video-dialog" aria-labelledby="video-guia-titulo">
+    <div class="video-dialog-head">
+      <strong id="video-guia-titulo">Como usar o guia (47 s)</strong>
+      <button type="button" class="btn btn-secondary btn-xs" data-close-video>Fechar</button>
+    </div>
+    <video id="video-guia-player" controls playsinline preload="none" poster="assets/video/como-usar.jpg">
+      <source src="assets/video/como-usar.mp4" type="video/mp4" />
+      Seu navegador não toca vídeo. <a href="assets/video/como-usar.mp4">Baixe o vídeo</a>.
+    </video>
+  </dialog>
+
   <!-- Navigation Strip -->
   <nav class="nav-strip" aria-label="Navegação principal">
     <div class="nav-strip-inner">
@@ -54,6 +69,9 @@
       </button>
       <button class="nav-tab" data-tab="imoveis">
         Referências de Preço <span class="nav-count" id="count-imoveis">67</span>
+      </button>
+      <button class="nav-tab" data-tab="anuncios">
+        Anúncios Reais <span class="nav-count" id="count-anuncios">0</span>
       </button>
       <button class="nav-tab" data-tab="bairros">
         Bairros &amp; Aluguéis <span class="nav-count" id="count-bairros">23</span>
@@ -164,6 +182,9 @@
               <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="moradias">
                 <span class="chip-dot" style="background:#004D2B;"></span>Moradias (Pinos)
               </button>
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="anuncios">
+                <span class="chip-dot" style="background:#A3472A;"></span>Anúncios reais
+              </button>
               <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="bairros">
                 <span class="chip-dot" style="background:#5B7D6D;"></span>Bairros (Preços)
               </button>
@@ -195,10 +216,11 @@
             <div class="legend-items">
               <span class="legend-item"><span class="chip-dot" style="background:#004D2B;"></span><strong>Seminário / Divisa direta</strong></span>
               <span class="legend-item"><span class="chip-dot" style="background:#185A82;"></span>5–15 min / Metrô</span>
+              <span class="legend-item"><span class="chip-dot" style="background:#A3472A;"></span>Anúncio real (QuintoAndar)</span>
               <span class="legend-item"><span class="chip-dot" style="background:#9A6700;"></span>Igreja IPB</span>
               <span class="legend-item"><span class="chip-dot" style="background:#3A4759;"></span>Imobiliária local</span>
             </div>
-            <span>Pinos de moradia são referências de preço, com posição aproximada no bairro. Clique em um ponto para ver detalhes e a rota; em bairros e moradias, ela sai do centro do bairro.</span>
+            <span>Pinos de moradia são referências de preço, com posição aproximada no bairro; os de anúncio real ficam na rua do anúncio. Clique em um ponto para ver detalhes e a rota; em bairros e moradias, ela sai do centro do bairro.</span>
           </div>
         </div>
 
@@ -268,6 +290,31 @@
         </div>
       </div>
       <div id="imoveis-catalogo-grid" class="cards-grid-2"></div>
+    </section>
+
+    <!-- VIEW 1C: ANÚNCIOS REAIS -->
+    <section id="view-anuncios" class="view-section">
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <h2 class="section-title">Anúncios reais para alugar na região</h2>
+          <p class="section-subtitle">Anúncios do QuintoAndar vistos em 10/12/2026, com o preço do próprio anúncio. Imóveis saem do ar rápido: abra o link para confirmar antes de ligar ou visitar.</p>
+        </div>
+      </div>
+      <div class="card toolbar-card">
+        <div class="toolbar-left">
+          <button type="button" class="chip-toggle active" data-anscope="perfil">Dentro dos filtros do topo</button>
+          <button type="button" class="chip-toggle" data-anscope="todos">Todos os anúncios</button>
+        </div>
+        <div class="toolbar-right">
+          <input id="anuncio-search" type="search" class="text-input" style="width:230px;" placeholder="Filtrar bairro ou rua..." />
+          <select id="anuncio-sort" class="select-input" style="width:200px;">
+            <option value="price">Ordenar: Menor total/mês</option>
+            <option value="dist">Ordenar: Mais perto do Seminário</option>
+          </select>
+        </div>
+      </div>
+      <p id="anuncios-resumo" class="section-subtitle" style="margin:0 0 12px;"></p>
+      <div id="anuncios-grid" class="cards-grid-2"></div>
     </section>
 
     <!-- VIEW 2: BAIRROS & ALUGUÉIS -->
