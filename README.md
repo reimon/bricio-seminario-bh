@@ -73,10 +73,10 @@ cd bricio-seminario-bh
 docker compose up -d --build
 ```
 
-* Por padrão o container sobe na porta **8080** (`http://SEU_IP_VPS:8080/`). Se quiser outra porta, defina `APP_PORT`:
+* Por padrão o container sobe na porta **8090** (`http://SEU_IP_VPS:8090/`). Se quiser outra porta, defina `APP_PORT`:
 
 ```bash
-APP_PORT=8090 docker compose up -d --build
+APP_PORT=8085 docker compose up -d --build
 ```
 
 * Para atualizar depois de um `git pull`:
@@ -102,7 +102,7 @@ O script pede a senha e mostra como aplicar. Os arquivos gerados ficam fora do G
 **HTTPS com Docker** (exige um domínio apontando para o servidor e as portas 80 e 443 livres):
 
 ```bash
-DOMAIN=moradia.seudominio.com.br APP_PORT=127.0.0.1:8080 \
+DOMAIN=moradia.seudominio.com.br APP_PORT=127.0.0.1:8090 \
   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 ```
 

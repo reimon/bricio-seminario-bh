@@ -1,5 +1,5 @@
 # HTTPS automático. Exige um domínio apontando para este servidor e as portas 80 e 443 livres.
-# DOMAIN=moradia.seudominio.com.br APP_PORT=127.0.0.1:8080 \
+# DOMAIN=moradia.seudominio.com.br APP_PORT=127.0.0.1:8090 \
 #   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 services:
   caddy:
