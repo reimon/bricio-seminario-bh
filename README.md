@@ -56,9 +56,22 @@ cp /root/bricio-seminario-bh/deploy/Caddyfile /etc/caddy/Caddyfile
 systemctl restart caddy
 ```
 
-### Opção 3 — Docker (caso a LXC rode Docker)
+### Opção 3 — Docker / Docker Compose na VPS do Proxmox (recomendado)
 
 ```bash
-docker build -f deploy/Dockerfile -t bricio-seminario-bh .
-docker run -d --name bricio-seminario-bh --restart unless-stopped -p 80:80 bricio-seminario-bh
+git clone https://github.com/reimon/bricio-seminario-bh.git
+cd bricio-seminario-bh
+docker compose up -d --build
+```
+
+* Para rodar em outra porta (ex.: `8080`, caso já tenha Nginx/Traefik/Caddy na porta `80` da VPS):
+
+```bash
+APP_PORT=8080 docker compose up -d --build
+```
+
+* Para atualizar depois de um `git pull`:
+
+```bash
+git pull && docker compose up -d --build
 ```

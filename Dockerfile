@@ -1,0 +1,12 @@
+FROM nginx:1.27-alpine
+
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY index.html /var/www/bricio-seminario-bh/index.html
+COPY assets /var/www/bricio-seminario-bh/assets
+COPY css /var/www/bricio-seminario-bh/css
+COPY js /var/www/bricio-seminario-bh/js
+
+EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

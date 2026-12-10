@@ -1,0 +1,9 @@
+services:
+  bricio-seminario-bh:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bricio-seminario-bh
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-80}:80"
