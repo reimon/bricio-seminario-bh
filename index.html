@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Busca de Moradia — Seminário Rev. Denoel Nicodemos Eller (BH)</title>
+  <meta name="description" content="Sistema interativo com mapa real de Belo Horizonte para ajudar o Brício a escolher o melhor bairro e imóvel para alugar próximo ao Seminário Presbiteriano Rev. Denoel Nicodemos Eller." />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+
+  <!-- Editorial Light Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet Real Interactive Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <img src="assets/logo-ipb.png" alt="Logo Igreja Presbiteriana do Brasil" class="brand-logo" />
+        <img src="assets/bricio-lube.jpg" alt="Foto de Brício Lube" class="bricio-avatar" />
+        <div>
+          <div class="brand-kicker">Portal Personalizado · @briciolube · Belo Horizonte / MG</div>
+          <h1 class="brand-title">Casa do Brício, Tammy &amp; Elyan — Seminário RDNE</h1>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a class="btn btn-primary btn-sm" href="https://wa.me/553172405524?text=Ol%C3%A1!%20Gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20alojamento%2Fapartamentos%20do%20Semin%C3%A1rio%20RDNE%20e%20indica%C3%A7%C3%B5es%20de%20moradia%20pr%C3%B3ximas." target="_blank" rel="noopener noreferrer">
+          WhatsApp Seminário
+        </a>
+        <a class="btn btn-secondary btn-sm" href="https://www.google.com/maps/search/?api=1&query=Rua+Joviano+Naves+301+Palmares+Belo+Horizonte+MG" target="_blank" rel="noopener noreferrer">
+          Rua Joviano Naves, 301
+        </a>
+        <button id="btn-export-summary" class="btn btn-soft btn-sm">
+          Copiar Resumo WhatsApp
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Strip -->
+  <nav class="nav-strip" aria-label="Navegação principal">
+    <div class="nav-strip-inner">
+      <button class="nav-tab active" data-tab="mapa">
+        Mapa Real &amp; Decisão
+      </button>
+      <button class="nav-tab" data-tab="imoveis">
+        Imóveis p/ Alugar <span class="nav-count" id="count-imoveis">67</span>
+      </button>
+      <button class="nav-tab" data-tab="bairros">
+        Bairros &amp; Aluguéis <span class="nav-count" id="count-bairros">23</span>
+      </button>
+      <button class="nav-tab" data-tab="imobiliarias">
+        Imobiliárias &amp; Caderno <span class="nav-count" id="count-caderno">0</span>
+      </button>
+      <button class="nav-tab" data-tab="comparar">
+        Comparar Bairros <span class="nav-count" id="count-compare">3</span>
+      </button>
+      <button class="nav-tab" data-tab="igrejas">
+        Seminário &amp; Igrejas IPB <span class="nav-count">11</span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- Personalized Welcome Card for Brício Lube & Family -->
+    <section class="card welcome-card" aria-label="Boas-vindas para Brício Lube">
+      <div class="welcome-profile">
+        <img src="assets/bricio-lube.jpg" alt="Brício Lube" class="welcome-avatar-lg" />
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-family:var(--font-serif);font-size:19px;color:var(--ink);">Bem-vindo a BH, Brício Lube!</strong>
+            <a href="https://www.instagram.com/briciolube/" target="_blank" rel="noopener noreferrer" class="badge badge-green">@briciolube</a>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-secondary);margin:4px 0 0;font-style:italic;">
+            “Teologia para quem deseja pensar a fé e viver o evangelho. Escritura, Reino, igreja, cultura e nova criação.”
+          </p>
+          <div class="welcome-tags">
+            <span class="badge badge-blue">Para Brício, Tammy &amp; Elyan</span>
+            <span class="badge badge-slate">Autor de Manual Trinitário</span>
+            <span class="badge badge-amber">Foco: Apartamentos p/ Família &amp; Campus RDNE</span>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+        <div style="font-size:12px;color:var(--ink-secondary);text-align:right;max-width:300px;">
+          <strong style="color:var(--brand);">Prioridade nº 1:</strong> o Seminário RDNE possui <strong>18 apartamentos exclusivos para famílias</strong> dentro do campus.
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <a class="btn btn-primary btn-xs" href="https://wa.me/553172405524?text=Ol%C3%A1!%20Aqui%20%C3%A9%20o%20Br%C3%ADcio%20Lube.%20Gostaria%20de%20informar-me%20sobre%20os%2018%20apartamentos%20para%20fam%C3%ADlias%20no%20campus%20do%20Semin%C3%A1rio%20RDNE." target="_blank" rel="noopener noreferrer">Consultar apto família RDNE</a>
+          <a class="btn btn-secondary btn-xs" href="https://www.instagram.com/briciolube/" target="_blank" rel="noopener noreferrer">Instagram @briciolube</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Decision Filter Bar -->
+    <section class="card decision-bar" aria-label="Filtros de orçamento e perfil de moradia">
+      <div class="filter-group">
+        <label class="field-label">Modalidade de moradia</label>
+        <div class="segmented" role="group" aria-label="Tipo de imóvel">
+          <button type="button" data-room-mode="quarto">Quarto</button>
+          <button type="button" data-room-mode="1q">Kitnet/1Q</button>
+          <button type="button" class="active" data-room-mode="2q">Apê 2Q</button>
+          <button type="button" data-room-mode="3q">Casa/3Q</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <div class="budget-header">
+          <label class="field-label" for="budget-slider" style="margin:0;">Orçamento total (alug. + cond.)</label>
+          <span id="budget-readout" class="budget-value">Até R$ 2.800/mês</span>
+        </div>
+        <input id="budget-slider" class="range-slider" type="range" min="600" max="5500" step="100" value="2800" />
+        <div class="budget-presets" aria-label="Atalhos de orçamento">
+          <button type="button" class="preset-btn" data-budget-preset="1600">R$ 1.600</button>
+          <button type="button" class="preset-btn" data-budget-preset="2400">R$ 2.400</button>
+          <button type="button" class="preset-btn active" data-budget-preset="2800">R$ 2.800</button>
+          <button type="button" class="preset-btn" data-budget-preset="3800">R$ 3.800</button>
+          <button type="button" class="preset-btn" data-budget-preset="5500">Sem limite</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label class="field-label" for="commute-select">Como pretende ir ao Seminário</label>
+        <select id="commute-select" class="select-input">
+          <option value="any">Qualquer meio (ver todos no mapa)</option>
+          <option value="walk">A pé / bike (sem cruzar Anel Rodoviário)</option>
+          <option value="metro">Metrô Linha 1 / Ônibus perto</option>
+          <option value="car">Carro / Moto (até 15 min)</option>
+        </select>
+      </div>
+
+      <div id="match-summary-box" class="match-summary">
+        <div id="match-count" class="num">23 / 23</div>
+        <div id="match-sub" class="lbl">bairros dentro do perfil</div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: MAPA REAL & DECISÃO -->
+    <section id="view-mapa" class="view-section active">
+      <div id="map-anchor" class="map-workspace">
+        <!-- Real Leaflet Map Card -->
+        <div class="card map-panel">
+          <div class="map-toolbar">
+            <div class="layer-toggles">
+              <button type="button" class="chip-toggle active" data-map-layer="moradias">
+                <span class="chip-dot" style="background:#004D2B;"></span>Moradias (Pinos)
+              </button>
+              <button type="button" class="chip-toggle active" data-map-layer="bairros">
+                <span class="chip-dot" style="background:#5B7D6D;"></span>Bairros (Preços)
+              </button>
+              <button type="button" class="chip-toggle active" data-map-layer="igrejas">
+                <span class="chip-dot" style="background:#9A6700;"></span>Igrejas IPB
+              </button>
+              <button type="button" class="chip-toggle active" data-map-layer="imobiliarias">
+                <span class="chip-dot" style="background:#3A4759;"></span>Imobiliárias
+              </button>
+              <button type="button" class="chip-toggle active" data-map-layer="metro">
+                <span class="chip-dot" style="background:#185A82;"></span>Metrô L1
+              </button>
+              <button type="button" class="chip-toggle active" data-map-layer="rings">
+                <span class="chip-dot" style="background:#7E8E85;"></span>Raios 1–4 km
+              </button>
+            </div>
+            <button id="btn-reset-map" type="button" class="btn btn-secondary btn-xs">Centralizar no Seminário</button>
+          </div>
+
+          <div class="map-canvas-wrap">
+            <div id="real-map" aria-label="Mapa real interativo de Belo Horizonte centrado no Seminário RDNE"></div>
+          </div>
+
+          <div class="map-legend">
+            <div class="legend-items">
+              <span class="legend-item"><span class="chip-dot" style="background:#004D2B;"></span><strong>Seminário / Divisa direta</strong></span>
+              <span class="legend-item"><span class="chip-dot" style="background:#185A82;"></span>5–15 min / Metrô</span>
+              <span class="legend-item"><span class="chip-dot" style="background:#9A6700;"></span>Igreja IPB</span>
+              <span class="legend-item"><span class="chip-dot" style="background:#3A4759;"></span>Imobiliária local</span>
+            </div>
+            <span>Clique em qualquer ponto para traçar a rota real pelas ruas até o Seminário.</span>
+          </div>
+        </div>
+
+        <!-- Inspector Sidebar -->
+        <aside id="inspector-panel" class="card inspector-panel" aria-live="polite"></aside>
+      </div>
+
+      <!-- Top 3 Recommendations Strip -->
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Top 3 bairros recomendados para o perfil selecionado</h2>
+          <p class="section-subtitle">Ranking atualizado automaticamente pelo orçamento total, modalidade de moradia, distância ao Seminário e travessia do Anel.</p>
+        </div>
+      </div>
+      <div id="top3-grid" class="top3-grid"></div>
+
+      <!-- Modalidades e Caminhos Concretos de Moradia -->
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Todas as opções de moradia na região (do alojamento à casa)</h2>
+          <p class="section-subtitle">Além de apartamentos, o Brício pode escolher alojamento no campus, quarto em república, barracão independente ou apê perto do metrô.</p>
+        </div>
+      </div>
+      <div id="opcoes-moradia-grid" class="cards-grid-3"></div>
+
+      <!-- Campus Housing Callout -->
+      <div class="card campus-banner">
+        <div style="max-width:780px;">
+          <span class="badge badge-green" style="margin-bottom:6px;">Dica prioritária antes de fechar contrato</span>
+          <h3 style="font-family:var(--font-serif);font-size:20px;margin:0 0 4px;">O próprio Seminário RDNE possui 18 apartamentos (famílias) e 22 alojamentos (solteiros)</h3>
+          <p style="font-size:13px;color:var(--ink-secondary);margin:0;">
+            Antes de pagar fiança ou assinar contrato fora, fale com a secretaria na Rua Joviano Naves, 301 — além das vagas internas no campus, os próprios seminaristas costumam indicar repúblicas e kitnets de proprietários de confiança no Palmares e em Santa Cruz.
+          </p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <a class="btn btn-primary" href="https://wa.me/553172405524?text=Ol%C3%A1!%20Gostaria%20de%20saber%20sobre%20disponibilidade%20de%20alojamento%20ou%20apartamento%20no%20campus%20do%20Semin%C3%A1rio%20RDNE." target="_blank" rel="noopener noreferrer">
+            WhatsApp (31) 7240-5524
+          </a>
+          <a class="btn btn-secondary" href="tel:+553134295900">Ligar (31) 3429-5900</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1B: IMÓVEIS PARA ALUGAR (CATÁLOGO DETALHADO COM TELEFONE E E-MAIL) -->
+    <section id="view-imoveis" class="view-section">
+      <div class="card toolbar-card">
+        <div class="toolbar-left">
+          <button type="button" class="chip-toggle active" data-ifilter="all">Todos os imóveis (67)</button>
+          <button type="button" class="chip-toggle" data-ifilter="fits">Dentro do orçamento</button>
+          <button type="button" class="chip-toggle" data-ifilter="quarto">Alojamento / Quarto</button>
+          <button type="button" class="chip-toggle" data-ifilter="1q">Kitnet / 1Q</button>
+          <button type="button" class="chip-toggle" data-ifilter="2q">Apê 2Q</button>
+          <button type="button" class="chip-toggle" data-ifilter="3q">Apê 3Q / Casa</button>
+        </div>
+        <div class="toolbar-right">
+          <input id="imovel-search" type="search" class="text-input" style="width:230px;" placeholder="Filtrar bairro, rua ou imobiliária..." />
+          <select id="imovel-sort" class="select-input" style="width:200px;">
+            <option value="price">Ordenar: Menor total/mês</option>
+            <option value="dist">Ordenar: Mais perto do Seminário</option>
+          </select>
+        </div>
+      </div>
+      <div id="imoveis-catalogo-grid" class="cards-grid-2"></div>
+    </section>
+
+    <!-- VIEW 2: BAIRROS & ALUGUÉIS -->
+    <section id="view-bairros" class="view-section">
+      <div class="card toolbar-card">
+        <div class="toolbar-left">
+          <button type="button" class="chip-toggle active" data-bfilter="all">Todos (23)</button>
+          <button type="button" class="chip-toggle" data-bfilter="fits">Dentro do orçamento</button>
+          <button type="button" class="chip-toggle" data-bfilter="divisa">Divisa direta (7)</button>
+          <button type="button" class="chip-toggle" data-bfilter="proximo">5–15 min (16)</button>
+          <button type="button" class="chip-toggle" data-bfilter="fav">Favoritos</button>
+        </div>
+        <div class="toolbar-right">
+          <input id="bairro-search" type="search" class="text-input" style="width:220px;" placeholder="Buscar bairro, república ou metrô..." />
+          <select id="bairro-sort" class="select-input" style="width:210px;">
+            <option value="score">Ordenar: Melhor p/ o perfil</option>
+            <option value="dist">Ordenar: Mais perto do Seminário</option>
+            <option value="room">Ordenar: Menor Quarto / República</option>
+            <option value="rent1">Ordenar: Menor Kitnet / 1Q</option>
+            <option value="rent2">Ordenar: Menor Apê 2Q</option>
+          </select>
+        </div>
+      </div>
+      <div id="bairros-list-grid" class="cards-grid-2"></div>
+    </section>
+
+    <!-- VIEW 3: IMOBILIÁRIAS & CADERNO DE IMÓVEIS -->
+    <section id="view-imobiliarias" class="view-section">
+      <!-- Caderno do Brício -->
+      <div id="caderno-anchor" class="section-header" style="margin-top:0;">
+        <div>
+          <h2 class="section-title">Caderno de Imóveis do Brício</h2>
+          <p class="section-subtitle">Anote os apartamentos e kitnets encontrados para somar o custo total real (aluguel + condomínio) e acompanhar contatos e visitas.</p>
+        </div>
+        <button id="btn-export-summary-2" type="button" class="btn btn-soft btn-sm">Copiar resumo p/ WhatsApp</button>
+      </div>
+
+      <div class="notebook-grid" style="margin-bottom:28px;">
+        <form id="listing-form" class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
+          <h3 style="font-family:var(--font-serif);font-size:18px;margin:0;">Cadastrar imóvel encontrado</h3>
+          <div class="form-grid">
+            <div class="form-full">
+              <label class="field-label" for="listing-title" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Título / Rua do imóvel</label>
+              <input id="listing-title" class="text-input" type="text" placeholder="Ex.: Kitnet Rua São Leopoldo (1Q mobil.)" required />
+            </div>
+            <div class="form-full">
+              <label class="field-label" for="listing-bairro" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Bairro</label>
+              <select id="listing-bairro" class="select-input"></select>
+            </div>
+            <div>
+              <label class="field-label" for="listing-rent" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Aluguel (R$)</label>
+              <input id="listing-rent" class="text-input" type="number" min="0" step="1" placeholder="1200" required />
+            </div>
+            <div>
+              <label class="field-label" for="listing-cond" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Cond. + IPTU (R$)</label>
+              <input id="listing-cond" class="text-input" type="number" min="0" step="1" placeholder="300" value="0" />
+            </div>
+            <div class="form-full">
+              <label class="field-label" for="listing-contact" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">WhatsApp / Corretor / Proprietário</label>
+              <input id="listing-contact" class="text-input" type="text" placeholder="(31) 99999-9999 — Sr. Carlos" />
+            </div>
+            <div class="form-full">
+              <label class="field-label" for="listing-url" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Link do anúncio (opcional)</label>
+              <input id="listing-url" class="text-input" type="url" placeholder="https://..." />
+            </div>
+            <div class="form-full">
+              <label class="field-label" for="listing-notes" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Anotações da visita</label>
+              <textarea id="listing-notes" class="text-input" rows="2" placeholder="Água inclusa, aceita caução, 12 min a pé do seminário..."></textarea>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Salvar imóvel no caderno</button>
+        </form>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div id="saved-listings"></div>
+          <div class="card" style="padding:18px;">
+            <h3 style="font-family:var(--font-serif);font-size:18px;margin:0 0 8px;">Checklist prático para visitas e contrato</h3>
+            <div id="checklist-wrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Imobiliárias Locais -->
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">18 Imobiliárias locais com contato verificado</h2>
+          <p class="section-subtitle">Os links de WhatsApp já levam a mensagem preenchida com o tipo de imóvel e orçamento escolhidos no topo.</p>
+        </div>
+        <button id="btn-copy-wa-tpl" type="button" class="btn btn-secondary btn-sm">Copiar texto padrão</button>
+      </div>
+
+      <div class="card" style="padding:14px 16px;margin-bottom:16px;background:var(--brand-soft);border-color:var(--brand-border);">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--brand);margin-bottom:4px;">Mensagem preparada automaticamente para WhatsApp</div>
+        <div id="wa-message-preview" style="font-size:13px;color:var(--ink);"></div>
+      </div>
+
+      <div id="imob-grid" class="cards-grid-2"></div>
+
+      <!-- Portais Online -->
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Portais de busca direta (com e sem fiador)</h2>
+          <p class="section-subtitle">Links diretos para a região do Palmares — ou abra os links específicos por bairro na aba Bairros &amp; Aluguéis.</p>
+        </div>
+      </div>
+      <div class="cards-grid-2" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+        <a class="card card-hover" style="padding:16px;display:block;color:inherit;" href="https://www.webquarto.com.br/busca/quartos/belo-horizonte-mg" target="_blank" rel="noopener noreferrer">
+          <div style="font-weight:700;color:var(--brand);margin-bottom:4px;">WebQuarto (Quartos &amp; Repúblicas)</div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);">Melhor site para quartos individuais e repúblicas estudantis com contas inclusas e sem fiador (Jaraguá, Ipiranga, Palmares).</div>
+        </a>
+        <a class="card card-hover" style="padding:16px;display:block;color:inherit;" href="https://www.olx.com.br/imoveis/aluguel/estado-mg/belo-horizonte-e-regiao/belo-horizonte?q=palmares" target="_blank" rel="noopener noreferrer">
+          <div style="font-weight:700;color:var(--brand);margin-bottom:4px;">OLX Imóveis</div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);">Melhor fonte de kitnets, barracões independentes e negociação direta com proprietário (Santa Cruz, Suzana, São Gabriel).</div>
+        </a>
+        <a class="card card-hover" style="padding:16px;display:block;color:inherit;" href="https://www.quintoandar.com.br/alugar/imovel/palmares-belo-horizonte-mg-brasil" target="_blank" rel="noopener noreferrer">
+          <div style="font-weight:700;color:var(--brand);margin-bottom:4px;">QuintoAndar</div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);">Dispensa fiador tradicional; excelente catálogo em Palmares, União, Ipiranga, Cidade Nova e Sagrada Família.</div>
+        </a>
+        <a class="card card-hover" style="padding:16px;display:block;color:inherit;" href="https://www.zapimoveis.com.br/aluguel/imoveis/mg+belo-horizonte+palmares/" target="_blank" rel="noopener noreferrer">
+          <div style="font-weight:700;color:var(--brand);margin-bottom:4px;">ZAP Imóveis</div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);">Maior volume de imobiliárias locais de BH; ótimo para filtrar por valor de condomínio e vaga.</div>
+        </a>
+      </div>
+    </section>
+
+    <!-- VIEW 4: COMPARAR BAIRROS -->
+    <section id="view-comparar" class="view-section">
+      <div class="card" style="padding:16px;margin-bottom:16px;">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted);margin-bottom:10px;">
+          Escolha até 3 bairros para comparar lado a lado
+        </div>
+        <div id="compare-pills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+      <div id="compare-table-container"></div>
+    </section>
+
+    <!-- VIEW 5: SEMINÁRIO & IGREJAS IPB -->
+    <section id="view-igrejas" class="view-section">
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <h2 class="section-title">Seminário RDNE &amp; Igrejas Presbiterianas (IPB) na região</h2>
+          <p class="section-subtitle">Ordenadas por proximidade real ao Seminário (Rua Joviano Naves, 301 – Palmares), com telefones, WhatsApp, endereços verificados e cultos.</p>
+        </div>
+      </div>
+      <div id="igrejas-list-grid" class="cards-grid-2"></div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div>
+      <strong>Guia de Moradia — Seminário Rev. Denoel Nicodemos Eller (Palmares, BH)</strong> · Mapa real via OpenStreetMap / Esri e rotas via OSRM.
+    </div>
+    <div>
+      Valores de aluguel são médias de referência (2025/2026); confirme sempre condomínio, IPTU e garantias diretamente no anúncio ou imobiliária.
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

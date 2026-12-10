@@ -1,0 +1,7 @@
+# Troque ":80" pelo seu domínio (ex.: bricio.seudominio.com.br) para HTTPS automático via Let's Encrypt
+:80 {
+    root * /var/www/bricio-seminario-bh
+    encode zstd gzip
+    file_server
+    try_files {path} /index.html
+}
