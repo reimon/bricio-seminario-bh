@@ -17,6 +17,18 @@ const ICONS_SVG = {
 
 const routeCache = new Map();
 
+// Mesmo estilo claro do theglobal.studio. Precisa de WebGL; sem ele, o mapa abre no OpenStreetMap.
+function createLightLayer(L) {
+  if (!L.maplibreGL || !window.maplibregl) return null;
+  if (!document.createElement('canvas').getContext('webgl2')) return null;
+  return L.maplibreGL({
+    style: 'https://tiles.openfreemap.org/styles/positron',
+    attributionControl: {
+      customAttribution: '<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }
+  });
+}
+
 export class RealMapController {
   constructor(containerId, { onSelect, onRouteUpdate }) {
     this.containerId = containerId;
@@ -57,12 +69,13 @@ export class RealMapController {
     this.map = L.map(this.containerId, {
       center: [SEMINARIO.lat - 0.004, SEMINARIO.lng + 0.004],
       zoom: 14,
+      maxZoom: 19,
       zoomControl: false
     });
 
     L.control.zoom({ position: 'topright' }).addTo(this.map);
 
-    // Real map base layers (100% keyless: OpenStreetMap, Esri Street Map, Esri Satellite)
+    // Real map base layers (100% keyless: OpenFreeMap, OpenStreetMap, Esri Street Map, Esri Satellite)
     const osm = L.tileLayer(
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       {
@@ -87,12 +100,14 @@ export class RealMapController {
       }
     );
 
-    osm.addTo(this.map);
+    const light = createLightLayer(L);
+    (light || osm).addTo(this.map);
 
     L.control.layers(
       {
+        ...(light && { 'Mapa claro': light }),
         'OpenStreetMap (Ruas BH)': osm,
-        'Mapa Claro (Esri)': esriLight,
+        'Ruas (Esri)': esriLight,
         'Satélite (Relevo / Prédios)': satellite
       },
       null,
@@ -241,7 +256,7 @@ export class RealMapController {
     });
   }
 
-  buildBairroPin(bairro, { roomMode, fitsProfile, selected }) {
+  buildBairroPin(bairro, { roomMode, selected }) {
     let minRent = bairro.rent1Min;
     if (roomMode === 'quarto') minRent = bairro.roomMin;
     else if (roomMode === '2q') minRent = bairro.rent2Min;
@@ -253,7 +268,6 @@ export class RealMapController {
     const classes = [
       'pin-bairro',
       bairro.group === 'proximo' ? 'pin-proximo' : '',
-      !fitsProfile ? 'pin-overbudget' : '',
       selected ? 'pin-selected' : ''
     ].filter(Boolean).join(' ');
 
@@ -264,7 +278,7 @@ export class RealMapController {
     });
   }
 
-  buildMoradiaPin(item, { fits, selected, showLabel }) {
+  buildMoradiaPin(item, { selected, showLabel }) {
     const total = item.rent === null ? null : item.rent + item.cond;
     const priceShort = total === null
       ? 'Preço a consultar'
@@ -273,7 +287,6 @@ export class RealMapController {
     const classes = [
       'pin-lollipop',
       `mode-${item.modalidade}`,
-      !fits ? 'pin-overbudget' : '',
       selected ? 'pin-selected' : ''
     ].filter(Boolean).join(' ');
 
@@ -300,24 +313,25 @@ export class RealMapController {
     });
   }
 
-  updateMoradiaMarkers({ roomMode, maxTotalBudget, selectedId }) {
+  updateMoradiaMarkers({ roomMode, maxTotalBudget, commuteBairros, selectedId }) {
     const L = window.L;
-    this._lastFilterArgs = { roomMode, maxTotalBudget, selectedId };
+    this._lastFilterArgs = { roomMode, maxTotalBudget, commuteBairros, selectedId };
     this.layers.moradias.clearLayers();
     const zoom = this.map ? this.map.getZoom() : 14;
 
     IMOVEIS_CATALOGO_GEO.forEach(item => {
       const total = item.rent === null ? null : item.rent + item.cond;
       const fitsBudget = total === null || maxTotalBudget >= 5500 || total <= maxTotalBudget;
-      const matchesMode = item.modalidade === roomMode;
-      // Show matching mode listings prominently; show others dimmed or hide when zoomed out
-      if (!matchesMode && zoom < 15 && item.id !== selectedId) return;
-
+      const fitsCommute = item.campus || commuteBairros.has(item.bairro);
+      const fits = item.modalidade === roomMode && fitsBudget && fitsCommute;
       const selected = item.id === selectedId;
+      // Fora do filtro some do mapa; só o item aberto nos detalhes permanece
+      if (!fits && !selected) return;
+
       const showLabel = selected || zoom >= 15;
       const m = L.marker([item.pinLat, item.pinLng], {
-        zIndexOffset: selected ? 1100 : (fitsBudget ? 520 : 140),
-        icon: this.buildMoradiaPin(item, { fits: fitsBudget && matchesMode, selected, showLabel })
+        zIndexOffset: selected ? 1100 : 520,
+        icon: this.buildMoradiaPin(item, { selected, showLabel })
       });
       const totalFmt = total === null ? 'Preço a consultar' : `~R$ ${total.toLocaleString('pt-BR')}/mês (estimativa)`;
       m.bindTooltip(`<strong>${item.title}</strong><br>${totalFmt} · ${item.responsavel}${item.phone ? ` · ${item.phone}` : ''}<br><em>${item.campus ? 'No campus do Seminário' : 'Referência, posição aproximada'}</em>`, {
@@ -330,24 +344,24 @@ export class RealMapController {
     });
   }
 
-  updateBairroMarkers({ roomMode, matchSet, selectedId, maxTotalBudget }) {
+  updateBairroMarkers({ roomMode, matchSet, commuteBairros, selectedId, maxTotalBudget }) {
     const L = window.L;
     this.selectedId = selectedId;
     this.layers.bairros.clearLayers();
 
     BAIRROS.forEach(b => {
-      const fitsProfile = matchSet.has(b.id);
       const selected = b.id === selectedId;
+      if (!matchSet.has(b.id) && !selected) return;
       const m = L.marker([b.lat, b.lng], {
-        zIndexOffset: selected ? 900 : (fitsProfile ? 450 : 120),
-        icon: this.buildBairroPin(b, { roomMode, fitsProfile, selected })
+        zIndexOffset: selected ? 900 : 450,
+        icon: this.buildBairroPin(b, { roomMode, selected })
       });
       m.on('click', () => this.onSelect(b.id));
       m.addTo(this.layers.bairros);
       this.markers.set(b.id, m);
     });
 
-    this.updateMoradiaMarkers({ roomMode, maxTotalBudget, selectedId });
+    this.updateMoradiaMarkers({ roomMode, maxTotalBudget, commuteBairros, selectedId });
 
     // Update highlight on non-bairro markers
     IGREJAS.forEach(ch => {

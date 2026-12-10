@@ -293,6 +293,7 @@ function syncDecisionUI() {
     mapCtrl.updateBairroMarkers({
       roomMode: state.roomMode,
       matchSet,
+      commuteBairros: new Set(ranked.filter(b => b.fitsCommute).map(b => b.name)),
       selectedId: state.selectedId,
       maxTotalBudget: state.maxTotalBudget
     });
@@ -1629,6 +1630,7 @@ function initEvents() {
       const key = btn.dataset.mapLayer;
       const next = !btn.classList.contains('active');
       btn.classList.toggle('active', next);
+      btn.setAttribute('aria-pressed', String(next));
       mapCtrl?.setLayerVisible(key, next);
     });
   });

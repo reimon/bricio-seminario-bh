@@ -599,6 +599,18 @@ button, input, select, textarea {
   border-color: var(--border-strong);
 }
 
+/* Camada desligada no mapa */
+.chip-toggle[data-map-layer]:not(.active) {
+  background: transparent;
+  border-style: dashed;
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.chip-toggle[data-map-layer]:not(.active) .chip-dot {
+  background: var(--border-strong) !important;
+}
+
 .chip-dot {
   width: 8px;
   height: 8px;
@@ -720,16 +732,6 @@ button, input, select, textarea {
 .pin-bairro.pin-proximo .pin-price {
   color: var(--blue-text);
   background: var(--blue-soft);
-}
-
-.pin-bairro.pin-overbudget {
-  opacity: 0.42;
-  border-color: #B4B8B5;
-}
-
-.pin-bairro.pin-overbudget .pin-price {
-  background: var(--surface-muted);
-  color: var(--ink-muted);
 }
 
 .pin-bairro.pin-selected {
@@ -871,10 +873,6 @@ button, input, select, textarea {
 
 .pin-lollipop.pin-selected .pin-lollipop-head {
   outline: 3px solid rgba(0, 77, 43, 0.35);
-}
-
-.pin-lollipop.pin-overbudget {
-  opacity: 0.38;
 }
 
 .ring-label {

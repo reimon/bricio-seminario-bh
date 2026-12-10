@@ -15,6 +15,7 @@
 
   <!-- Leaflet Real Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
   <link rel="stylesheet" href="css/styles.css?v=3" />
 </head>
 <body>
@@ -160,22 +161,22 @@
         <div class="card map-panel">
           <div class="map-toolbar">
             <div class="layer-toggles">
-              <button type="button" class="chip-toggle active" data-map-layer="moradias">
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="moradias">
                 <span class="chip-dot" style="background:#004D2B;"></span>Moradias (Pinos)
               </button>
-              <button type="button" class="chip-toggle active" data-map-layer="bairros">
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="bairros">
                 <span class="chip-dot" style="background:#5B7D6D;"></span>Bairros (Preços)
               </button>
-              <button type="button" class="chip-toggle active" data-map-layer="igrejas">
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="igrejas">
                 <span class="chip-dot" style="background:#9A6700;"></span>Igrejas IPB
               </button>
-              <button type="button" class="chip-toggle active" data-map-layer="imobiliarias">
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="imobiliarias">
                 <span class="chip-dot" style="background:#3A4759;"></span>Imobiliárias
               </button>
-              <button type="button" class="chip-toggle active" data-map-layer="metro">
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="metro">
                 <span class="chip-dot" style="background:#185A82;"></span>Metrô L1
               </button>
-              <button type="button" class="chip-toggle active" data-map-layer="rings">
+              <button type="button" class="chip-toggle active" aria-pressed="true" data-map-layer="rings">
                 <span class="chip-dot" style="background:#7E8E85;"></span>Raios 1–4 km
               </button>
             </div>
@@ -469,6 +470,9 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <!-- Mapa claro em vetor (OpenFreeMap) dentro do Leaflet -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js" crossorigin=""></script>
   <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>
