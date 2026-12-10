@@ -2,6 +2,14 @@
 :80 {
     root * /var/www/bricio-seminario-bh
     encode zstd gzip
+    header X-Robots-Tag "noindex, nofollow"
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy strict-origin-when-cross-origin
+    header Cache-Control no-cache
+    # Senha opcional (Caddy 2.8+): gere o hash com "caddy hash-password" e descomente
+    # basic_auth {
+    #     familia HASH_GERADO
+    # }
     file_server
     try_files {path} /index.html
 }

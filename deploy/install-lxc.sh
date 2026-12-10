@@ -25,6 +25,11 @@ cp -r "${PROJECT_ROOT}/assets" "${PROJECT_ROOT}/css" "${PROJECT_ROOT}/js" "${APP
 chown -R www-data:www-data "${APP_DIR}"
 
 echo "==> Configurando Nginx..."
+mkdir -p /etc/nginx/bricio-auth
+rm -f /etc/nginx/bricio-auth/auth.conf /etc/nginx/bricio-auth/.htpasswd
+if [[ -f "${PROJECT_ROOT}/deploy/auth/auth.conf" ]]; then
+  cp "${PROJECT_ROOT}/deploy/auth/auth.conf" "${PROJECT_ROOT}/deploy/auth/.htpasswd" /etc/nginx/bricio-auth/
+fi
 cp "${PROJECT_ROOT}/deploy/nginx.conf" /etc/nginx/sites-available/bricio-seminario-bh
 rm -f /etc/nginx/sites-enabled/default
 ln -sf /etc/nginx/sites-available/bricio-seminario-bh /etc/nginx/sites-enabled/bricio-seminario-bh

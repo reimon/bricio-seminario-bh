@@ -602,8 +602,8 @@ export const OPCOES_MORADIA = [
     modalidade: 'Alojamento no Campus',
     titulo: 'Alojamento para Solteiros — Seminário RDNE',
     bairro: 'Palmares',
-    faixaMensal: 'Consultar secretaria (taxa estudantil acessível)',
-    custoRef: 700,
+    faixaMensal: 'Preço a consultar na secretaria',
+    custoRef: null,
     destaque: 'Dentro do próprio Seminário (22 vagas)',
     descricao: 'Convivência comunitária e discipulado direto no campus da Rua Joviano Naves, 301. Zero gasto com transporte.',
     contatoLabel: 'WhatsApp Seminário (31) 7240-5524',
@@ -616,9 +616,9 @@ export const OPCOES_MORADIA = [
     modalidade: 'Apartamento no Campus',
     titulo: 'Apartamentos para Famílias — Seminário RDNE',
     bairro: 'Palmares',
-    faixaMensal: 'Consultar secretaria (18 apartamentos)',
-    custoRef: 1300,
-    destaque: 'Ideal se o Brício for casado ou com família',
+    faixaMensal: 'Preço a consultar na secretaria',
+    custoRef: null,
+    destaque: '18 apartamentos para famílias no campus',
     descricao: '18 apartamentos no próprio campus voltados para seminaristas casados com cônjuge e filhos.',
     contatoLabel: 'WhatsApp Seminário (31) 7240-5524',
     contatoHref: 'https://wa.me/553172405524?text=Ol%C3%A1!%20Gostaria%20de%20informar-me%20sobre%20os%20apartamentos%20para%20fam%C3%ADlias%20no%20Semin%C3%A1rio%20RDNE.',
@@ -1208,9 +1208,10 @@ export const IMOVEIS_CATALOGO = [
     area: 'Quarto individual/compartilhado',
     quartos: '22 vagas no campus',
     vagas: 'Campus interno',
-    rent: 650,
-    cond: 0,
-    totalLabel: 'Consultar taxa estudantil na secretaria',
+    campus: true,
+    rent: null, // valor não divulgado: confirmar com a secretaria
+    cond: null,
+    totalLabel: 'Preço a consultar',
     responsavel: 'Secretaria do Seminário RDNE',
     phone: '(31) 3429-5900',
     phoneRaw: '553134295900',
@@ -1231,9 +1232,10 @@ export const IMOVEIS_CATALOGO = [
     area: 'Apto familiar',
     quartos: '18 apartamentos',
     vagas: 'Campus interno',
-    rent: 1200,
-    cond: 0,
-    totalLabel: 'Consultar taxa interna na secretaria',
+    campus: true,
+    rent: null, // valor não divulgado: confirmar com a secretaria
+    cond: null,
+    totalLabel: 'Preço a consultar',
     responsavel: 'Secretaria do Seminário RDNE',
     phone: '(31) 3429-5900',
     phoneRaw: '553134295900',
@@ -2741,30 +2743,6 @@ export const METRO_LINE_COORDS = [
   [-19.89533, -43.91050],
   [-19.90614, -43.91309]
 ];
-
-// Anexa coordenadas dispersas por rua/quadra ao redor do bairro para exibir todas as 67 moradias no mapa sem sobreposição
-const BAIRRO_LOOKUP = new Map(BAIRROS.map(b => [b.id, b]));
-const BAIRRO_SLOT_COUNT = new Map();
-
-export const IMOVEIS_CATALOGO_GEO = IMOVEIS_CATALOGO.map(item => {
-  const b = BAIRRO_LOOKUP.get(item.bairroId);
-  const slot = BAIRRO_SLOT_COUNT.get(item.bairroId) || 0;
-  BAIRRO_SLOT_COUNT.set(item.bairroId, slot + 1);
-
-  // Golden-angle spiral dispersion (radius ~140m to ~320m around neighborhood center)
-  const angle = slot * 2.399963 + 0.4;
-  const radiusDeg = slot === 0 ? 0.0008 : 0.0014 + (slot % 4) * 0.00065;
-  const lat = b ? +(b.lat + Math.sin(angle) * radiusDeg).toFixed(6) : SEMINARIO.lat;
-  const lng = b ? +(b.lng + Math.cos(angle) * radiusDeg * 1.08).toFixed(6) : SEMINARIO.lng;
-
-  return withDist({
-    ...item,
-    type: 'moradia',
-    short: item.title.split('—')[0].trim(),
-    lat,
-    lng
-  });
-});
 
 export const CHECKLIST_VISITA = [
   { id: 'ck-campus', text: 'Confirmar com o Seminário RDNE ((31) 7240-5524) se há vaga em apartamento/alojamento interno' },

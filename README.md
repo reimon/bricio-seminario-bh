@@ -4,23 +4,32 @@ Sistema web estático (leve, rápido, sem necessidade de build ou banco de dados
 
 ## O que está consolidado no sistema
 
-* **Mapa real interativo (Leaflet):** camadas *OpenStreetMap (Ruas BH)*, *Mapa Claro (Esri)* e *Satélite (Esri)*, anéis reais de 1 a 4 km, Linha 1 do Metrô, preços de aluguel direto nos pins de cada um dos 17 bairros, 10 igrejas IPB e 9 imobiliárias com endereço físico.
-* **Rotas reais pelas ruas (OSRM):** clique em qualquer bairro, igreja, estação de metrô ou imobiliária para traçar o trajeto real pelas ruas de BH (a pé ou de carro/moto) até a Rua Joviano Naves, 301, com atalhos diretos para Google Maps e Waze.
-* **Filtro de orçamento total & recomendação Top 3:** ajuste tipo de imóvel (Kitnet/1Q ou Apê 2–3Q), orçamento mensal total (aluguel + condomínio) e meio de transporte (incluindo filtro que evita cruzar o Anel Rodoviário a pé).
-* **Busca direta para alugar:** links pré-filtrados por bairro na OLX, QuintoAndar, ZAP Imóveis e VivaReal + 10 imobiliárias locais com mensagem de WhatsApp preenchida automaticamente pelo orçamento selecionado (incluindo a **Casa Imóveis na mesma rua do Seminário**).
-* **Caderno de imóveis visitados + Checklist + Comparador:** salva imóveis pesquisados, status, anotações e favoritos no `localStorage` do navegador e gera resumo pronto para colar no WhatsApp.
-* **Seminário & Igrejas IPB:** contatos verificados (telefone, WhatsApp, e-mail, site, Instagram e cultos) + aviso de destaque sobre os **18 apartamentos para famílias e 22 alojamentos para solteiros** dentro do próprio campus.
+* **Mapa interativo (Leaflet):** camadas OpenStreetMap, Esri e satélite, anéis de 1 a 4 km, Linha 1 do Metrô, faixas de aluguel nos 23 bairros, 10 igrejas IPB e as imobiliárias com endereço físico.
+* **Rotas pelas ruas (OSRM / FOSSGIS):** trajeto a pé ou de carro até a Rua Joviano Naves, 301, com atalhos para Google Maps e Waze. Nos bairros, a rota sai do centro do bairro.
+* **Filtro de orçamento e Top 3:** tipo de imóvel, orçamento mensal total e meio de transporte, com opção de evitar a travessia do Anel Rodoviário a pé.
+* **Referências de preço:** 67 perfis típicos por bairro com valores **estimados**. Não são anúncios. O preço da moradia no campus aparece como "a consultar".
+* **Busca para alugar:** links por bairro nos portais e 18 imobiliárias locais com mensagem de WhatsApp pronta.
+* **Caderno de imóveis:** anúncios reais com data de verificação, custo mensal, custo de entrada, garantia, nota da visita e itens para o Elyan (escola, posto de saúde, pediatra). Permite comparar até 3 imóveis.
+* **Seminário e igrejas IPB:** contatos, cultos e aviso sobre os 18 apartamentos para famílias e 22 alojamentos para solteiros no campus.
+
+### Como o caderno é compartilhado
+
+O caderno fica no `localStorage` de cada navegador. "Compartilhar caderno" copia um link com uma cópia da lista; quem abre escolhe se quer juntar ao próprio caderno. Não há sincronização automática: depois de mudar algo, envie um novo link. Remoções não são propagadas. Os dados ficam no próprio link, então envie só para a família.
 
 ---
 
 ## Como rodar localmente (teste rápido)
 
 ```bash
-cd /Users/remon/devpro/bricio-seminario-bh
+cd bricio-seminario-bh
 python3 -m http.server 8088
 ```
 
 Abra `http://localhost:8088` no navegador.
+
+Testes (Node 22+, sem instalar dependências): `node --test test/*.mjs`
+
+Ao alterar CSS ou JS, o Nginx já faz o navegador conferir a versão nova. O `?v=2` nos endereços serve para descartar o cache de 7 dias da versão anterior; se um dia mudar esse número, mude em `index.html`, `js/app.js` e `js/map.js` ao mesmo tempo.
 
 ---
 
@@ -75,3 +84,26 @@ APP_PORT=8090 docker compose up -d --build
 ```bash
 git pull && docker compose up -d --build
 ```
+
+---
+
+## Privacidade: senha e HTTPS
+
+O site tem nomes e foto da família. Ele já pede aos buscadores para não ser indexado (`noindex`), mas isso não impede o acesso de quem tem o endereço.
+
+**Senha** (Docker ou Nginx na LXC):
+
+```bash
+bash deploy/definir-senha.sh familia
+```
+
+O script pede a senha e mostra como aplicar. Os arquivos gerados ficam fora do Git. No Caddy direto na LXC, use o bloco `basic_auth` do `deploy/Caddyfile`.
+
+**HTTPS com Docker** (exige um domínio apontando para o servidor e as portas 80 e 443 livres):
+
+```bash
+DOMAIN=moradia.seudominio.com.br APP_PORT=127.0.0.1:8080 \
+  docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+```
+
+Use os dois juntos: sem HTTPS, a senha trafega aberta na rede.

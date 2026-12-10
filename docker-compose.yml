@@ -7,3 +7,5 @@ services:
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8080}:80"
+    volumes:
+      - ./deploy/auth:/etc/nginx/bricio-auth:ro

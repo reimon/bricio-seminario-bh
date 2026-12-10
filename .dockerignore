@@ -7,3 +7,5 @@ README.md
 deploy/install-lxc.sh
 deploy/Caddyfile
 deploy/Dockerfile
+deploy/auth
+test

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Busca de Moradia — Seminário Rev. Denoel Nicodemos Eller (BH)</title>
   <meta name="description" content="Sistema interativo com mapa real de Belo Horizonte para ajudar o Brício a escolher o melhor bairro e imóvel para alugar próximo ao Seminário Presbiteriano Rev. Denoel Nicodemos Eller." />
+  <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
 
   <!-- Editorial Light Typography -->
@@ -14,7 +15,7 @@
 
   <!-- Leaflet Real Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=2" />
 </head>
 <body>
 
@@ -51,7 +52,7 @@
         Mapa Real &amp; Decisão
       </button>
       <button class="nav-tab" data-tab="imoveis">
-        Imóveis p/ Alugar <span class="nav-count" id="count-imoveis">67</span>
+        Referências de Preço <span class="nav-count" id="count-imoveis">67</span>
       </button>
       <button class="nav-tab" data-tab="bairros">
         Bairros &amp; Aluguéis <span class="nav-count" id="count-bairros">23</span>
@@ -60,7 +61,7 @@
         Imobiliárias &amp; Caderno <span class="nav-count" id="count-caderno">0</span>
       </button>
       <button class="nav-tab" data-tab="comparar">
-        Comparar Bairros <span class="nav-count" id="count-compare">3</span>
+        Comparar <span class="nav-count" id="count-compare">3</span>
       </button>
       <button class="nav-tab" data-tab="igrejas">
         Seminário &amp; Igrejas IPB <span class="nav-count">11</span>
@@ -69,6 +70,15 @@
   </nav>
 
   <main class="container">
+
+    <!-- Caderno recebido por link -->
+    <section id="import-banner" class="card import-banner" role="status" hidden>
+      <div id="import-text" style="font-size:13px;max-width:680px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button id="import-accept" type="button" class="btn btn-primary btn-sm">Juntar ao meu caderno</button>
+        <button id="import-dismiss" type="button" class="btn btn-secondary btn-sm">Ignorar</button>
+      </div>
+    </section>
 
     <!-- Personalized Welcome Card for Brício Lube & Family -->
     <section class="card welcome-card" aria-label="Boas-vindas para Brício Lube">
@@ -150,9 +160,6 @@
         <div class="card map-panel">
           <div class="map-toolbar">
             <div class="layer-toggles">
-              <button type="button" class="chip-toggle active" data-map-layer="moradias">
-                <span class="chip-dot" style="background:#004D2B;"></span>Moradias (Pinos)
-              </button>
               <button type="button" class="chip-toggle active" data-map-layer="bairros">
                 <span class="chip-dot" style="background:#5B7D6D;"></span>Bairros (Preços)
               </button>
@@ -183,7 +190,7 @@
               <span class="legend-item"><span class="chip-dot" style="background:#9A6700;"></span>Igreja IPB</span>
               <span class="legend-item"><span class="chip-dot" style="background:#3A4759;"></span>Imobiliária local</span>
             </div>
-            <span>Clique em qualquer ponto para traçar a rota real pelas ruas até o Seminário.</span>
+            <span>Clique em qualquer ponto para traçar a rota até o Seminário. Nos bairros, ela sai do centro do bairro.</span>
           </div>
         </div>
 
@@ -227,11 +234,17 @@
       </div>
     </section>
 
-    <!-- VIEW 1B: IMÓVEIS PARA ALUGAR (CATÁLOGO DETALHADO COM TELEFONE E E-MAIL) -->
+    <!-- VIEW 1B: REFERÊNCIAS DE PREÇO -->
     <section id="view-imoveis" class="view-section">
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <h2 class="section-title">Referências de preço por bairro</h2>
+          <p class="section-subtitle">São perfis típicos com valores estimados, não anúncios. Use para saber quanto esperar e quem consultar; ao achar um anúncio real, cadastre no caderno.</p>
+        </div>
+      </div>
       <div class="card toolbar-card">
         <div class="toolbar-left">
-          <button type="button" class="chip-toggle active" data-ifilter="all">Todos os imóveis (67)</button>
+          <button type="button" class="chip-toggle active" data-ifilter="all">Todas (67)</button>
           <button type="button" class="chip-toggle" data-ifilter="fits">Dentro do orçamento</button>
           <button type="button" class="chip-toggle" data-ifilter="quarto">Alojamento / Quarto</button>
           <button type="button" class="chip-toggle" data-ifilter="1q">Kitnet / 1Q</button>
@@ -278,46 +291,82 @@
       <!-- Caderno do Brício -->
       <div id="caderno-anchor" class="section-header" style="margin-top:0;">
         <div>
-          <h2 class="section-title">Caderno de Imóveis do Brício</h2>
-          <p class="section-subtitle">Anote os apartamentos e kitnets encontrados para somar o custo total real (aluguel + condomínio) e acompanhar contatos e visitas.</p>
+          <h2 class="section-title">Caderno de Imóveis da Família</h2>
+          <p class="section-subtitle">Anote os apartamentos e kitnets encontrados para somar o custo total real (aluguel + condomínio) e acompanhar contatos e visitas. "Compartilhar caderno" copia um link com a lista atual; depois de novas mudanças, envie um novo link.</p>
         </div>
-        <button id="btn-export-summary-2" type="button" class="btn btn-soft btn-sm">Copiar resumo p/ WhatsApp</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button id="btn-share-notebook" type="button" class="btn btn-primary btn-sm">Compartilhar caderno</button>
+          <button id="btn-export-summary-2" type="button" class="btn btn-soft btn-sm">Copiar resumo p/ WhatsApp</button>
+        </div>
       </div>
 
       <div class="notebook-grid" style="margin-bottom:28px;">
         <form id="listing-form" class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
-          <h3 style="font-family:var(--font-serif);font-size:18px;margin:0;">Cadastrar imóvel encontrado</h3>
+          <h3 id="listing-form-title" style="font-family:var(--font-serif);font-size:18px;margin:0;">Cadastrar imóvel encontrado</h3>
           <div class="form-grid">
             <div class="form-full">
-              <label class="field-label" for="listing-title" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Título / Rua do imóvel</label>
-              <input id="listing-title" class="text-input" type="text" placeholder="Ex.: Kitnet Rua São Leopoldo (1Q mobil.)" required />
+              <label class="form-label" for="listing-title">Título / Rua do imóvel</label>
+              <input id="listing-title" name="title" class="text-input" type="text" maxlength="200" placeholder="Ex.: Apê 2Q Rua São Leopoldo" required />
             </div>
             <div class="form-full">
-              <label class="field-label" for="listing-bairro" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Bairro</label>
-              <select id="listing-bairro" class="select-input"></select>
+              <label class="form-label" for="listing-bairro">Bairro</label>
+              <select id="listing-bairro" name="bairro" class="select-input"></select>
             </div>
             <div>
-              <label class="field-label" for="listing-rent" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Aluguel (R$)</label>
-              <input id="listing-rent" class="text-input" type="number" min="0" step="1" placeholder="1200" required />
+              <label class="form-label" for="listing-rent">Aluguel (R$)</label>
+              <input id="listing-rent" name="rent" class="text-input" type="number" min="0" step="1" placeholder="1800" />
             </div>
             <div>
-              <label class="field-label" for="listing-cond" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Cond. + IPTU (R$)</label>
-              <input id="listing-cond" class="text-input" type="number" min="0" step="1" placeholder="300" value="0" />
+              <label class="form-label" for="listing-cond">Cond. + IPTU (R$)</label>
+              <input id="listing-cond" name="cond" class="text-input" type="number" min="0" step="1" placeholder="300" />
             </div>
             <div class="form-full">
-              <label class="field-label" for="listing-contact" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">WhatsApp / Corretor / Proprietário</label>
-              <input id="listing-contact" class="text-input" type="text" placeholder="(31) 99999-9999 — Sr. Carlos" />
+              <label class="form-label" for="listing-contact">WhatsApp / Corretor / Proprietário</label>
+              <input id="listing-contact" name="contact" class="text-input" type="text" maxlength="300" placeholder="(31) 99999-9999, Carlos" />
             </div>
             <div class="form-full">
-              <label class="field-label" for="listing-url" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Link do anúncio (opcional)</label>
-              <input id="listing-url" class="text-input" type="url" placeholder="https://..." />
+              <label class="form-label" for="listing-url">Link do anúncio</label>
+              <input id="listing-url" name="url" class="text-input" type="url" placeholder="https://..." />
             </div>
+            <div>
+              <label class="form-label" for="listing-checked">Verificado em</label>
+              <input id="listing-checked" name="checkedAt" class="text-input" type="date" />
+            </div>
+            <div>
+              <label class="form-label" for="listing-walk">Minutos a pé</label>
+              <input id="listing-walk" name="walkMin" class="text-input" type="number" min="0" step="1" placeholder="12" />
+            </div>
+            <div>
+              <label class="form-label" for="listing-guarantee">Garantia</label>
+              <select id="listing-guarantee" name="guarantee" class="select-input"></select>
+            </div>
+            <div>
+              <label class="form-label" for="listing-guarantee-cost">Custo da garantia (R$)</label>
+              <input id="listing-guarantee-cost" name="guaranteeCost" class="text-input" type="number" min="0" step="1" />
+            </div>
+            <div>
+              <label class="form-label" for="listing-moving">Mudança (R$)</label>
+              <input id="listing-moving" name="movingCost" class="text-input" type="number" min="0" step="1" />
+            </div>
+            <div>
+              <label class="form-label" for="listing-rating">Nota da visita</label>
+              <select id="listing-rating" name="rating" class="select-input"><option value="">Sem nota</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+            </div>
+            <div class="form-full form-hint">Entrada = primeiro mês + garantia + mudança. Caução em dinheiro é limitada por lei a 3 aluguéis. Deixe em branco o que ainda não souber.</div>
+            <fieldset class="form-full" style="border:0;padding:0;margin:0;">
+              <legend class="form-label">Confirmado por perto, para o Elyan</legend>
+              <label class="check-row"><input type="checkbox" name="school" /> Escola ou creche</label>
+              <label class="check-row"><input type="checkbox" name="health" /> Posto de saúde</label>
+              <label class="check-row"><input type="checkbox" name="pediatric" /> Pediatra</label>
+            </fieldset>
             <div class="form-full">
-              <label class="field-label" for="listing-notes" style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:4px;">Anotações da visita</label>
-              <textarea id="listing-notes" class="text-input" rows="2" placeholder="Água inclusa, aceita caução, 12 min a pé do seminário..."></textarea>
+              <label class="form-label" for="listing-notes">Anotações da visita</label>
+              <textarea id="listing-notes" name="notes" class="text-input" rows="3" maxlength="2000" placeholder="Água inclusa, aceita caução, rua tranquila..."></textarea>
             </div>
+            <label class="form-full check-row"><input type="checkbox" name="estimated" /> É só uma referência de preço, não um anúncio real</label>
           </div>
-          <button type="submit" class="btn btn-primary">Salvar imóvel no caderno</button>
+          <button id="listing-submit" type="submit" class="btn btn-primary">Salvar imóvel no caderno</button>
+          <button id="listing-cancel" type="button" class="btn btn-secondary" hidden>Cancelar edição</button>
         </form>
 
         <div style="display:flex;flex-direction:column;gap:14px;">
@@ -372,8 +421,13 @@
       </div>
     </section>
 
-    <!-- VIEW 4: COMPARAR BAIRROS -->
+    <!-- VIEW 4: COMPARAR IMÓVEIS E BAIRROS -->
     <section id="view-comparar" class="view-section">
+      <div class="card" style="padding:16px;margin-bottom:16px;">
+        <div class="form-label" style="margin-bottom:10px;">Escolha até 3 imóveis do caderno</div>
+        <div id="compare-listing-pills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+      <div id="compare-listings-container" style="margin-bottom:28px;"></div>
       <div class="card" style="padding:16px;margin-bottom:16px;">
         <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted);margin-bottom:10px;">
           Escolha até 3 bairros para comparar lado a lado
@@ -398,7 +452,7 @@
 
   <footer class="site-footer">
     <div>
-      <strong>Guia de Moradia — Seminário Rev. Denoel Nicodemos Eller (Palmares, BH)</strong> · Mapa real via OpenStreetMap / Esri e rotas via OSRM.
+      <strong>Guia de Moradia — Seminário Rev. Denoel Nicodemos Eller (Palmares, BH)</strong> · Mapa real via OpenStreetMap / Esri e rotas via OSRM / FOSSGIS.
     </div>
     <div>
       Valores de aluguel são médias de referência (2025/2026); confirme sempre condomínio, IPTU e garantias diretamente no anúncio ou imobiliária.
@@ -408,6 +462,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>

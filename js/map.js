@@ -1,12 +1,11 @@
 import {
   SEMINARIO,
   BAIRROS,
-  IMOVEIS_CATALOGO_GEO,
   IGREJAS,
   IMOBILIARIAS,
   ESTACOES_METRO,
   METRO_LINE_COORDS
-} from './data.js';
+} from './data.js?v=2';
 
 const ICONS_SVG = {
   star: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>',
@@ -28,7 +27,6 @@ export class RealMapController {
       rings: null,
       metroLine: null,
       bairros: null,
-      moradias: null,
       igrejas: null,
       imobiliarias: null,
       metro: null,
@@ -38,7 +36,6 @@ export class RealMapController {
     this.layerVisibility = {
       rings: true,
       bairros: true,
-      moradias: true,
       igrejas: true,
       imobiliarias: true,
       metro: true
@@ -104,7 +101,6 @@ export class RealMapController {
     this.layers.metroLine = L.layerGroup().addTo(this.map);
     this.layers.route = L.layerGroup().addTo(this.map);
     this.layers.bairros = L.layerGroup().addTo(this.map);
-    this.layers.moradias = L.layerGroup().addTo(this.map);
     this.layers.igrejas = L.layerGroup().addTo(this.map);
     this.layers.imobiliarias = L.layerGroup().addTo(this.map);
     this.layers.metro = L.layerGroup().addTo(this.map);
@@ -113,12 +109,6 @@ export class RealMapController {
     this.drawMetroLine();
     this.drawSeminarioMarker();
     this.drawStaticMarkers();
-
-    this.map.on('zoomend', () => {
-      if (this._lastFilterArgs) {
-        this.updateMoradiaMarkers(this._lastFilterArgs);
-      }
-    });
   }
 
   drawRings() {
@@ -261,73 +251,7 @@ export class RealMapController {
     });
   }
 
-  buildMoradiaPin(item, { fits, selected, showLabel }) {
-    const total = item.rent + item.cond;
-    const priceShort = total >= 1000
-      ? `R$ ${(total / 1000).toFixed(1).replace('.', ',')}k`
-      : `R$ ${total}`;
-    const modeCode = item.modalidade === 'quarto' ? 'QT' : item.modalidade.toUpperCase();
-    const classes = [
-      'pin-lollipop',
-      `mode-${item.modalidade}`,
-      !fits ? 'pin-overbudget' : '',
-      selected ? 'pin-selected' : ''
-    ].filter(Boolean).join(' ');
-
-    const labelHtml = showLabel ? `
-      <div class="pin-lollipop-label">
-        <div class="pin-lollipop-label-title">${item.short}</div>
-        <div class="pin-lollipop-label-sub">${priceShort}/mês · ${item.bairro}</div>
-      </div>
-    ` : '';
-
-    return window.L.divIcon({
-      className: '',
-      html: `
-        <div class="${classes}">
-          <div class="pin-lollipop-stem-col">
-            <div class="pin-lollipop-head">${modeCode}</div>
-            <div class="pin-lollipop-stem"></div>
-            <div class="pin-lollipop-dot"></div>
-          </div>
-          ${labelHtml}
-        </div>
-      `,
-      iconSize: [0, 0]
-    });
-  }
-
-  updateMoradiaMarkers({ roomMode, maxTotalBudget, selectedId }) {
-    const L = window.L;
-    this._lastFilterArgs = { roomMode, maxTotalBudget, selectedId };
-    this.layers.moradias.clearLayers();
-    const zoom = this.map ? this.map.getZoom() : 14;
-
-    IMOVEIS_CATALOGO_GEO.forEach(item => {
-      const total = item.rent + item.cond;
-      const fitsBudget = maxTotalBudget >= 5500 || total <= maxTotalBudget;
-      const matchesMode = item.modalidade === roomMode;
-      // Show matching mode listings prominently; show others dimmed or hide when zoomed out
-      if (!matchesMode && zoom < 15 && item.id !== selectedId) return;
-
-      const selected = item.id === selectedId;
-      const showLabel = selected || zoom >= 15;
-      const m = L.marker([item.lat, item.lng], {
-        zIndexOffset: selected ? 1100 : (fitsBudget ? 520 : 140),
-        icon: this.buildMoradiaPin(item, { fits: fitsBudget && matchesMode, selected, showLabel })
-      });
-      const totalFmt = `R$ ${total.toLocaleString('pt-BR')}/mês`;
-      m.bindTooltip(`<strong>${item.title}</strong><br>${totalFmt} · ${item.responsavel}${item.phone ? ` · ${item.phone}` : ''}`, {
-        direction: 'top',
-        offset: [0, -34]
-      });
-      m.on('click', () => this.onSelect(item.id));
-      m.addTo(this.layers.moradias);
-      this.markers.set(item.id, m);
-    });
-  }
-
-  updateBairroMarkers({ roomMode, matchSet, selectedId, maxTotalBudget }) {
+  updateBairroMarkers({ roomMode, matchSet, selectedId }) {
     const L = window.L;
     this.selectedId = selectedId;
     this.layers.bairros.clearLayers();
@@ -343,8 +267,6 @@ export class RealMapController {
       m.addTo(this.layers.bairros);
       this.markers.set(b.id, m);
     });
-
-    this.updateMoradiaMarkers({ roomMode, maxTotalBudget, selectedId });
 
     // Update highlight on non-bairro markers
     IGREJAS.forEach(ch => {
@@ -388,6 +310,7 @@ export class RealMapController {
   focusPoint(target, fitRoute = false) {
     if (!this.map || !target || !target.lat) return;
     if (target.id === SEMINARIO.id) {
+      this.activeRouteReq++; // descarta rota ainda em andamento
       this.layers.route.clearLayers();
       this.map.flyTo([SEMINARIO.lat, SEMINARIO.lng], 15, { duration: 0.45 });
       this.onRouteUpdate(null);
@@ -451,8 +374,9 @@ export class RealMapController {
     }
 
     try {
-      const profile = this.routeMode === 'foot' ? 'foot' : 'driving';
-      const url = `https://router.project-osrm.org/route/v1/${profile}/${target.lng},${target.lat};${SEMINARIO.lng},${SEMINARIO.lat}?overview=full&geometries=geojson`;
+      // router.project-osrm.org ignora o perfil e sempre devolve rota de carro; este servidor tem base própria a pé.
+      const profile = this.routeMode === 'foot' ? 'routed-foot/route/v1/foot' : 'routed-car/route/v1/driving';
+      const url = `https://routing.openstreetmap.de/${profile}/${target.lng},${target.lat};${SEMINARIO.lng},${SEMINARIO.lat}?overview=full&geometries=geojson`;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4500);
       const resp = await fetch(url, { signal: controller.signal });

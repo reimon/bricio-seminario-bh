@@ -2,21 +2,34 @@ import {
   SEMINARIO,
   BAIRROS,
   OPCOES_MORADIA,
-  IMOVEIS_CATALOGO_GEO,
+  IMOVEIS_CATALOGO,
   IGREJAS,
   IMOBILIARIAS,
   ESTACOES_METRO,
   CHECKLIST_VISITA
-} from './data.js';
-import { RealMapController } from './map.js';
+} from './data.js?v=2';
+import { RealMapController } from './map.js?v=2';
+import {
+  STATUS,
+  GARANTIAS,
+  MAX_LISTINGS,
+  esc,
+  newListingId,
+  normalizeListing,
+  normalizeListings,
+  monthlyTotal,
+  entryCost,
+  whatsappDigits,
+  mergeListings,
+  encodeShareHash,
+  decodeShareHash
+} from './caderno.js?v=2';
 
-const IMOVEIS_CATALOGO = IMOVEIS_CATALOGO_GEO;
 const STORAGE_KEY = 'bricio_seminario_bh_state_v2';
 
 const ALL_ENTITIES = [
   { ...SEMINARIO, straightKm: 0, estRoadKm: 0, walkMin: 0, bikeMin: 0, carMin: 0 },
   ...BAIRROS,
-  ...IMOVEIS_CATALOGO_GEO,
   ...IGREJAS,
   ...IMOBILIARIAS,
   ...ESTACOES_METRO
@@ -27,8 +40,15 @@ const DEFAULT_PERSISTED = {
   favorites: ['b-santacruz', 'b-mariavirginia'],
   compare: ['b-santacruz', 'b-mariavirginia', 'b-saopaulo'],
   listings: [],
+  compareListings: [],
   checklist: {}
 };
+
+// Antes, itens do catálogo eram salvos como se fossem anúncios (e o campus, com preço inventado).
+function markOldReference(it) {
+  const ref = it.updatedAt === 0 && IMOVEIS_CATALOGO.find(x => x.title === it.title);
+  return ref ? { ...it, estimated: true, rent: ref.rent, cond: ref.cond } : it;
+}
 
 function loadPersisted() {
   try {
@@ -38,7 +58,8 @@ function loadPersisted() {
     return {
       favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
       compare: Array.isArray(parsed.compare) ? parsed.compare.slice(0, 3) : DEFAULT_PERSISTED.compare,
-      listings: Array.isArray(parsed.listings) ? parsed.listings : [],
+      listings: normalizeListings(parsed.listings).map(markOldReference),
+      compareListings: Array.isArray(parsed.compareListings) ? parsed.compareListings.slice(0, 3) : [],
       checklist: parsed.checklist && typeof parsed.checklist === 'object' ? parsed.checklist : {}
     };
   } catch {
@@ -59,19 +80,45 @@ const state = {
   imovelFilter: 'all',
   imovelSort: 'price',
   imovelSearch: '',
+  editingId: null,
+  pendingImport: null,
   persisted: loadPersisted()
 };
 
 function savePersisted() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.persisted));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
 function fmtMoney(v) {
   return 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+}
+
+function fmtMoneyOr(v, fallback = 'A confirmar') {
+  return v === null || v === undefined ? fallback : fmtMoney(v);
+}
+
+function fmtDate(iso) {
+  return iso.split('-').reverse().join('/');
+}
+
+function todayIso() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function nearbyUrl(what, bairro) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${what} perto de ${bairro}, Belo Horizonte - MG`)}`;
+}
+
+function familyLinks(bairro) {
+  return [['Escola / creche', 'escola infantil e creche'], ['Posto de saúde', 'centro de saúde'], ['Pediatra', 'pediatra']]
+    .map(([label, q]) => `<a class="btn btn-xs btn-secondary" href="${esc(nearbyUrl(q, bairro))}" target="_blank" rel="noopener noreferrer">${label}</a>`)
+    .join('');
 }
 
 function fmtKm(v) {
@@ -164,6 +211,8 @@ function evaluateBairro(b) {
     fitsCommute = !b.crossesAnel && b.straightKm <= 1.85;
   } else if (state.commuteMode === 'metro') {
     fitsCommute = b.metroNear || b.straightKm <= 1.5;
+  } else if (state.commuteMode === 'car') {
+    fitsCommute = b.carMin <= 15;
   }
 
   let score = 100;
@@ -242,8 +291,7 @@ function syncDecisionUI() {
     mapCtrl.updateBairroMarkers({
       roomMode: state.roomMode,
       matchSet,
-      selectedId: state.selectedId,
-      maxTotalBudget: state.maxTotalBudget
+      selectedId: state.selectedId
     });
   }
 
@@ -260,7 +308,7 @@ function syncDecisionUI() {
 function updateNavCounts() {
   document.getElementById('count-imoveis').textContent = IMOVEIS_CATALOGO.length;
   document.getElementById('count-bairros').textContent = BAIRROS.length;
-  document.getElementById('count-compare').textContent = state.persisted.compare.length;
+  document.getElementById('count-compare').textContent = state.persisted.compare.length + state.persisted.compareListings.length;
   document.getElementById('count-caderno').textContent = state.persisted.listings.length;
 }
 
@@ -284,7 +332,7 @@ function renderTop3(ranked) {
     const church = ENTITY_MAP.get(b.nearestChurchId);
     const statusBadge = b.fitsAll
       ? '<span class="badge badge-green">Cabe no orçamento</span>'
-      : '<span class="badge badge-amber">Acima do teto</span>';
+      : `<span class="badge badge-amber">${b.fitsBudget ? 'Trajeto fora do perfil' : 'Acima do teto'}</span>`;
 
     return `
       <article class="card card-hover top3-card">
@@ -337,13 +385,14 @@ function renderOpcoesMoradia() {
   if (!grid) return;
 
   grid.innerHTML = OPCOES_MORADIA.map(op => {
-    const fits = state.maxTotalBudget >= 5500 || op.custoRef <= state.maxTotalBudget;
+    const unknown = op.custoRef === null;
+    const fits = unknown || state.maxTotalBudget >= 5500 || op.custoRef <= state.maxTotalBudget;
     return `
       <article class="card card-hover entity-card" style="${fits ? '' : 'opacity:0.65;'}">
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
             <span class="badge badge-green">${op.modalidade}</span>
-            <span class="badge ${fits ? 'badge-blue' : 'badge-slate'}">${fits ? 'Dentro do orçamento' : 'Acima do teto'}</span>
+            <span class="badge ${fits && !unknown ? 'badge-blue' : 'badge-slate'}">${unknown ? 'Preço a consultar' : (fits ? 'Dentro do orçamento' : 'Acima do teto')}</span>
           </div>
           <h3 style="font-family:var(--font-serif);font-size:18px;margin:0 0 4px;">${op.titulo}</h3>
           <div style="font-family:var(--font-mono);font-size:12.5px;font-weight:700;color:var(--brand);margin-bottom:6px;">
@@ -370,7 +419,6 @@ function renderInspector() {
 
   let badgeHtml = '';
   if (item.type === 'objetivo') badgeHtml = '<span class="badge badge-green">Objetivo Central · Seminário</span>';
-  else if (item.type === 'moradia') badgeHtml = `<span class="badge badge-green">${item.modalidadeLabel} · ${item.bairro}</span>`;
   else if (item.type === 'bairro') badgeHtml = item.group === 'divisa'
     ? '<span class="badge badge-green">Bairro · Divisa Direta</span>'
     : '<span class="badge badge-blue">Bairro · 5 a 15 min</span>';
@@ -392,7 +440,8 @@ function renderInspector() {
     const minDisplay = r ? `${r.durationMin} min` : `~${mode === 'foot' ? item.walkMin : item.carMin} min`;
     const sourceTag = r?.loading
       ? 'Calculando rota real pelas ruas...'
-      : (r?.isRealStreet ? 'Rota real pelas ruas (OpenStreetMap)' : 'Estimativa viária sobre distância geodésica');
+      : (r?.isRealStreet ? 'Rota real pelas ruas (OpenStreetMap)' : 'Estimativa a partir da distância em linha reta');
+    const originNote = item.type === 'bairro' ? ' · saindo do centro do bairro' : '';
 
     routeHtml = `
       <div class="route-box">
@@ -409,51 +458,13 @@ function renderInspector() {
             Linha reta: ${fmtKm(item.straightKm)}<br>Bike: ~${item.bikeMin} min
           </div>
         </div>
-        <div style="font-size:11px;color:var(--ink-secondary);margin-top:4px;">${sourceTag}</div>
+        <div style="font-size:11px;color:var(--ink-secondary);margin-top:4px;">${sourceTag}${originNote}</div>
       </div>
     `;
   }
 
   let detailsHtml = '';
-  if (item.type === 'moradia') {
-    const total = item.rent + item.cond;
-    const waText = encodeURIComponent(`Olá! Vi a referência "${item.title}" (${item.bairro}, ${item.rua}) e gostaria de verificar unidades disponíveis para locação próximo ao Seminário RDNE. Podemos conversar?`);
-    detailsHtml = `
-      <div class="metric-grid">
-        <div class="metric-box">
-          <div class="metric-label">Total estimado/mês</div>
-          <div class="metric-val" style="color:var(--brand);">${item.totalLabel ? item.totalLabel : `${fmtMoney(total)}/mês`}</div>
-          <div class="metric-sub">Alug. ${fmtMoney(item.rent)} + Cond. ${fmtMoney(item.cond)}</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-label">Quartos / Área</div>
-          <div class="metric-val" style="font-size:13px;">${item.quartos}</div>
-          <div class="metric-sub">${item.area} · ${item.vagas}</div>
-        </div>
-      </div>
-
-      <div class="info-list">
-        <div class="info-row"><strong>Rua / Localização</strong><span>${item.rua}</span></div>
-        <div class="info-row"><strong>Detalhes</strong><span>${item.detalhes}</span></div>
-        <div class="info-row">
-          <strong>Contato direto para ligar (${item.responsavel})</strong>
-          <span>
-            ${item.phone ? `Tel: <a href="tel:+${item.phoneRaw}"><strong>${item.phone}</strong></a>` : ''}
-            ${item.whatsapp ? ` · WhatsApp: <a href="https://wa.me/${item.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer"><strong>${item.whatsapp}</strong></a>` : ''}
-            ${item.email ? `<br>E-mail: <a href="mailto:${item.email}">${item.email}</a>` : ''}
-          </span>
-        </div>
-      </div>
-
-      <div class="card-divider">
-        ${item.phoneRaw ? `<a class="btn btn-primary btn-sm" href="tel:+${item.phoneRaw}">Ligar ${item.phone}</a>` : ''}
-        ${item.whatsappRaw ? `<a class="btn btn-soft btn-sm" href="https://wa.me/${item.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
-        ${item.email ? `<a class="btn btn-secondary btn-sm" href="mailto:${item.email}">E-mail</a>` : ''}
-        <a class="btn btn-secondary btn-sm" href="${item.url}" target="_blank" rel="noopener noreferrer">Ver anúncios</a>
-        <button class="btn btn-secondary btn-sm" data-save-moradia="${item.id}">+ Caderno</button>
-      </div>
-    `;
-  } else if (item.type === 'bairro') {
+  if (item.type === 'bairro') {
     const church = ENTITY_MAP.get(item.nearestChurchId);
     const imobs = item.nearestImobIds.map(id => ENTITY_MAP.get(id)).filter(Boolean);
     const inCompare = state.persisted.compare.includes(item.id);
@@ -539,6 +550,10 @@ function renderInspector() {
             </div>
           </div>
         ` : ''}
+        <div class="info-row">
+          <strong>Para o Elyan: buscar por perto no Google Maps</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">${familyLinks(item.name)}</div>
+        </div>
       </div>
 
       <div class="card-divider">
@@ -645,27 +660,6 @@ function renderInspector() {
     });
   });
 
-  panel.querySelectorAll('[data-save-moradia]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const it = IMOVEIS_CATALOGO.find(x => x.id === btn.dataset.saveMoradia);
-      if (!it) return;
-      state.persisted.listings.unshift({
-        id: 'lst-' + Date.now(),
-        title: it.title,
-        bairro: it.bairro,
-        rent: it.rent,
-        cond: it.cond,
-        contact: [it.responsavel, it.phone, it.whatsapp, it.email].filter(Boolean).join(' · '),
-        url: it.url,
-        notes: `${it.rua} (${it.quartos}, ${it.area})`,
-        status: 'Analisando'
-      });
-      savePersisted();
-      updateNavCounts();
-      showToast('Imóvel salvo no Caderno do Brício!');
-    });
-  });
-
   document.getElementById('copy-inspector-btn')?.addEventListener('click', () => {
     const lines = [item.name || item.title];
     if (item.address) lines.push(`Endereço: ${item.address}${item.cep ? ` (CEP ${item.cep})` : ''}`);
@@ -711,16 +705,16 @@ function toggleCompare(id) {
   if (state.tab === 'comparar') renderCompareTab();
 }
 
-// TAB: IMÓVEIS PARA ALUGAR (CATÁLOGO COM TELEFONE, WHATSAPP E E-MAIL)
+// TAB: REFERÊNCIAS DE PREÇO (perfis típicos por bairro, não anúncios)
 function renderImoveisTab() {
   const grid = document.getElementById('imoveis-catalogo-grid');
   if (!grid) return;
   const q = state.imovelSearch.toLowerCase().trim();
 
   let list = IMOVEIS_CATALOGO.map(item => {
-    const b = ENTITY_MAP.get(item.bairroId);
-    const total = item.rent + item.cond;
-    const fits = state.maxTotalBudget >= 5500 || total <= state.maxTotalBudget;
+    const b = item.campus ? ENTITY_MAP.get(SEMINARIO.id) : ENTITY_MAP.get(item.bairroId);
+    const total = monthlyTotal(item);
+    const fits = total === null || state.maxTotalBudget >= 5500 || total <= state.maxTotalBudget;
     return {
       ...item,
       total,
@@ -739,11 +733,11 @@ function renderImoveisTab() {
     return true;
   });
 
-  if (state.imovelSort === 'price') list.sort((a, b) => a.total - b.total);
+  if (state.imovelSort === 'price') list.sort((a, b) => (a.total ?? Infinity) === (b.total ?? Infinity) ? 0 : (a.total ?? Infinity) - (b.total ?? Infinity));
   if (state.imovelSort === 'dist') list.sort((a, b) => a.straightKm - b.straightKm);
 
   if (!list.length) {
-    grid.innerHTML = `<div class="card" style="grid-column:1/-1;padding:28px;text-align:center;color:var(--ink-secondary);">Nenhum imóvel encontrado com esses filtros. Aumente o orçamento no topo ou limpe a busca.</div>`;
+    grid.innerHTML = `<div class="card" style="grid-column:1/-1;padding:28px;text-align:center;color:var(--ink-secondary);">Nenhuma referência encontrada com esses filtros. Aumente o orçamento no topo ou limpe a busca.</div>`;
     return;
   }
 
@@ -753,8 +747,8 @@ function renderImoveisTab() {
       it.title,
       `Bairro/Rua: ${it.bairro} — ${it.rua}`,
       `Detalhes: ${it.quartos} · ${it.area} · ${it.vagas}`,
-      `Valor estimado: Aluguel ${fmtMoney(it.rent)} + Cond. ${fmtMoney(it.cond)} = Total ${fmtMoney(it.total)}/mês`,
-      `Responsável: ${it.responsavel}`,
+      it.total === null ? 'Valor: a consultar' : `Valor estimado: Aluguel ${fmtMoney(it.rent)} + Cond. ${fmtMoney(it.cond)} = Total ${fmtMoney(it.total)}/mês`,
+      `Contato: ${it.responsavel}`,
       it.phone ? `Telefone: ${it.phone}` : '',
       it.whatsapp ? `WhatsApp: ${it.whatsapp}` : '',
       it.email ? `E-mail: ${it.email}` : '',
@@ -768,17 +762,17 @@ function renderImoveisTab() {
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               <span class="badge badge-green">${it.modalidadeLabel}</span>
               <span class="badge badge-blue">${it.bairro}</span>
-              <span class="badge ${it.fits ? 'badge-green' : 'badge-amber'}">${it.fits ? 'No orçamento' : 'Acima do teto'}</span>
+              ${it.total === null ? '' : `<span class="badge ${it.fits ? 'badge-green' : 'badge-amber'}">${it.fits ? 'No orçamento' : 'Acima do teto'}</span>`}
             </div>
             <div style="text-align:right;">
-              <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;color:var(--brand);">${it.totalLabel ? it.totalLabel : `${fmtMoney(it.total)}/mês`}</div>
-              <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted);">Alug. ${fmtMoney(it.rent)} + Cond. ${fmtMoney(it.cond)}</div>
+              <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;color:var(--brand);">${it.total === null ? it.totalLabel : `~${fmtMoney(it.total)}/mês`}</div>
+              <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted);">${it.total === null ? 'na secretaria do Seminário' : `Estimativa: alug. ${fmtMoney(it.rent)} + cond. ${fmtMoney(it.cond)}`}</div>
             </div>
           </div>
 
           <h3 style="font-family:var(--font-serif);font-size:19px;margin:0 0 4px;">${it.title}</h3>
           <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-secondary);margin-bottom:8px;">
-            ${fmtKm(it.straightKm)} reta · ~${it.walkMin}m a pé · ~${it.carMin}m carro
+            ${it.campus ? 'Dentro do Seminário, sem deslocamento' : `Do centro do bairro: ${fmtKm(it.straightKm)} reta · ~${it.walkMin}m a pé · ~${it.carMin}m carro`}
           </div>
 
           <div class="metric-grid" style="margin-bottom:10px;">
@@ -793,10 +787,10 @@ function renderImoveisTab() {
           </div>
 
           <div class="info-list">
-            <div class="info-row"><strong>Rua / Localização</strong><span>${it.rua}</span></div>
+            <div class="info-row"><strong>${it.campus ? 'Endereço' : 'Região de referência'}</strong><span>${it.rua}</span></div>
             <div class="info-row"><strong>Detalhes</strong><span>${it.detalhes}</span></div>
             <div class="info-row">
-              <strong>Contato direto para ligar e fechar (${it.responsavel})</strong>
+              <strong>${it.campus ? 'Contato' : 'Quem consultar sobre imóveis assim'} (${it.responsavel})</strong>
               <span>
                 ${it.phone ? `Tel: <a href="tel:+${it.phoneRaw}"><strong>${it.phone}</strong></a>` : ''}
                 ${it.whatsapp ? ` · WhatsApp: <a href="https://wa.me/${it.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer"><strong>${it.whatsapp}</strong></a>` : ''}
@@ -810,8 +804,8 @@ function renderImoveisTab() {
           ${it.phoneRaw ? `<a class="btn btn-primary btn-sm" href="tel:+${it.phoneRaw}">Ligar ${it.phone}</a>` : ''}
           ${it.whatsappRaw ? `<a class="btn btn-soft btn-sm" href="https://wa.me/${it.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
           ${it.email ? `<a class="btn btn-secondary btn-sm" href="mailto:${it.email}?subject=${encodeURIComponent('Interesse em locação - ' + it.bairro)}">E-mail</a>` : ''}
-          <button class="btn btn-secondary btn-sm" data-cat-map="${it.bairroId}">Mapa</button>
-          <a class="btn btn-secondary btn-sm" href="${it.url}" target="_blank" rel="noopener noreferrer">Ver anúncios</a>
+          <button class="btn btn-secondary btn-sm" data-cat-map="${it.campus ? SEMINARIO.id : it.bairroId}">Mapa</button>
+          <a class="btn btn-secondary btn-sm" href="${it.url}" target="_blank" rel="noopener noreferrer">${it.campus ? 'Site' : 'Buscar anúncios'}</a>
           <button class="btn btn-secondary btn-sm" data-cat-save="${it.id}">+ Caderno</button>
           <button class="btn btn-secondary btn-sm" data-cat-copy="${copyStr.replace(/"/g, '&quot;')}">Copiar</button>
         </div>
@@ -830,8 +824,7 @@ function renderImoveisTab() {
     btn.addEventListener('click', () => {
       const it = IMOVEIS_CATALOGO.find(x => x.id === btn.dataset.catSave);
       if (!it) return;
-      state.persisted.listings.unshift({
-        id: 'lst-' + Date.now(),
+      addListing({
         title: it.title,
         bairro: it.bairro,
         rent: it.rent,
@@ -839,16 +832,14 @@ function renderImoveisTab() {
         contact: [it.responsavel, it.phone, it.whatsapp, it.email].filter(Boolean).join(' · '),
         url: it.url,
         notes: `${it.rua} (${it.quartos}, ${it.area})`,
-        status: 'Analisando'
-      });
-      savePersisted();
-      updateNavCounts();
-      showToast('Imóvel salvo no Caderno do Brício!');
+        estimated: true,
+        walkMin: it.campus ? 0 : null
+      }, 'Referência salva no caderno. Edite quando achar o anúncio real.');
     });
   });
 
   grid.querySelectorAll('[data-cat-copy]').forEach(btn => {
-    btn.addEventListener('click', () => copyText(btn.dataset.catCopy, 'Ficha e contato do imóvel copiados!'));
+    btn.addEventListener('click', () => copyText(btn.dataset.catCopy, 'Referência e contato copiados!'));
   });
 }
 
@@ -1013,6 +1004,144 @@ function renderImobiliariasTab() {
   renderChecklist();
 }
 
+function persistNotebook(message) {
+  const ok = savePersisted();
+  updateNavCounts();
+  renderListingsNotebook();
+  if (state.tab === 'comparar') renderCompareTab();
+  showToast(ok ? message : 'Não foi possível salvar neste navegador');
+}
+
+function addListing(data, message) {
+  if (state.persisted.listings.length >= MAX_LISTINGS) {
+    showToast(`O caderno chegou ao limite de ${MAX_LISTINGS} imóveis`);
+    return;
+  }
+  state.persisted.listings.unshift(normalizeListing({ ...data, id: newListingId(), updatedAt: Date.now() }));
+  persistNotebook(message);
+}
+
+function checkedBadge(it) {
+  if (it.estimated) return '<span class="badge badge-amber">Referência, não é anúncio</span>';
+  if (!it.checkedAt) return '<span class="badge badge-slate">Anúncio sem data de verificação</span>';
+  const days = Math.round((Date.parse(todayIso()) - Date.parse(it.checkedAt)) / 86400000);
+  return `<span class="badge ${days > 14 ? 'badge-amber' : 'badge-slate'}">Verificado em ${fmtDate(it.checkedAt)}${days > 14 ? ' · confira de novo' : ''}</span>`;
+}
+
+function monthlyLabel(it) {
+  const total = monthlyTotal(it);
+  return total === null ? 'A consultar' : `${it.estimated ? '~' : ''}${fmtMoney(total)}/mês`;
+}
+
+function entryLabel(it) {
+  const { value, missing } = entryCost(it);
+  if (missing.includes('aluguel')) return 'A calcular (falta o aluguel)';
+  return `${fmtMoney(value)}${missing.length ? ` + ${missing.join(' e ')} a confirmar` : ''}`;
+}
+
+function walkLabel(it) {
+  if (it.walkMin !== null) return it.walkMin === 0 ? 'No local' : `${it.walkMin} min`;
+  const b = BAIRROS.find(x => x.name === it.bairro);
+  return b ? `~${b.walkMin} min (centro do bairro)` : 'A confirmar';
+}
+
+function familyLabel(it) {
+  const ok = [it.school && 'escola/creche', it.health && 'posto de saúde', it.pediatric && 'pediatra'].filter(Boolean);
+  return ok.length ? ok.join(', ') : 'A verificar';
+}
+
+const FORM_TEXT = ['title', 'bairro', 'rent', 'cond', 'contact', 'url', 'notes', 'checkedAt', 'walkMin', 'guarantee', 'guaranteeCost', 'movingCost', 'rating'];
+const FORM_CHECKS = ['estimated', 'school', 'health', 'pediatric'];
+
+function resetListingForm() {
+  const form = document.getElementById('listing-form');
+  form.reset();
+  form.elements.checkedAt.value = todayIso();
+  state.editingId = null;
+  document.getElementById('listing-form-title').textContent = 'Cadastrar imóvel encontrado';
+  document.getElementById('listing-submit').textContent = 'Salvar imóvel no caderno';
+  document.getElementById('listing-cancel').hidden = true;
+}
+
+function editListing(id) {
+  const it = state.persisted.listings.find(x => x.id === id);
+  if (!it) return;
+  resetListingForm();
+  const form = document.getElementById('listing-form');
+  // Um caderno recebido pode trazer um bairro fora da lista: preserva em vez de trocar.
+  const sel = form.elements.bairro;
+  if (![...sel.options].some(o => o.value === it.bairro)) sel.add(new Option(it.bairro || 'Não informado', it.bairro));
+  FORM_TEXT.forEach(k => { form.elements[k].value = it[k] ?? ''; });
+  FORM_CHECKS.forEach(k => { form.elements[k].checked = it[k]; });
+  state.editingId = id;
+  document.getElementById('listing-form-title').textContent = 'Editar imóvel';
+  document.getElementById('listing-submit').textContent = 'Salvar alterações';
+  document.getElementById('listing-cancel').hidden = false;
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.elements.title.focus({ preventScroll: true });
+}
+
+function submitListingForm(e) {
+  e.preventDefault();
+  const form = e.target;
+  const data = {};
+  FORM_TEXT.forEach(k => { data[k] = form.elements[k].value; });
+  FORM_CHECKS.forEach(k => { data[k] = form.elements[k].checked; });
+  if (!data.title.trim()) {
+    showToast('Informe um título ou rua para o imóvel');
+    return;
+  }
+
+  const idx = state.persisted.listings.findIndex(x => x.id === state.editingId);
+  if (idx >= 0) {
+    const old = state.persisted.listings[idx];
+    state.persisted.listings[idx] = normalizeListing({ ...old, ...data, updatedAt: Date.now() });
+    persistNotebook('Alterações salvas');
+  } else {
+    addListing(data, 'Imóvel salvo no caderno do Brício!');
+  }
+  resetListingForm();
+}
+
+async function shareNotebook() {
+  if (!state.persisted.listings.length) {
+    showToast('Salve um imóvel antes de compartilhar o caderno');
+    return;
+  }
+  const hash = await encodeShareHash(state.persisted.listings);
+  copyText(location.href.split('#')[0] + hash, 'Link do caderno copiado! Envie só para a família.');
+}
+
+async function readSharedNotebook() {
+  try {
+    const listings = await decodeShareHash(location.hash);
+    if (!listings) return;
+    state.pendingImport = listings;
+    document.getElementById('import-text').textContent =
+      `Você recebeu um caderno com ${listings.length} ${listings.length === 1 ? 'imóvel' : 'imóveis'}. Ao juntar, nada do seu caderno é apagado; se o mesmo imóvel mudou, vale a edição mais recente.`;
+    document.getElementById('import-banner').hidden = false;
+    window.scrollTo({ top: 0 });
+  } catch {
+    clearImport();
+    showToast('Link do caderno incompleto ou inválido. Peça um novo.');
+  }
+}
+
+function clearImport() {
+  state.pendingImport = null;
+  document.getElementById('import-banner').hidden = true;
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
+function acceptImport() {
+  if (!state.pendingImport) return;
+  const { listings, added, updated } = mergeListings(state.persisted.listings, state.pendingImport);
+  state.persisted.listings = listings;
+  clearImport();
+  switchTab('imobiliarias');
+  persistNotebook(`Caderno atualizado: ${added} novos, ${updated} alterados`);
+}
+
 function renderListingsNotebook() {
   const listEl = document.getElementById('saved-listings');
   const items = state.persisted.listings;
@@ -1021,7 +1150,7 @@ function renderListingsNotebook() {
     listEl.innerHTML = `
       <div class="card" style="padding:24px;text-align:center;color:var(--ink-secondary);">
         <div style="font-weight:600;color:var(--ink);margin-bottom:4px;">Nenhum imóvel salvo ainda</div>
-        <div style="font-size:13px;">Conforme o Brício encontrar quartos, kitnets ou apartamentos nos portais acima, cadastre ao lado para somar o custo total real e acompanhar visitas. Tudo fica salvo automaticamente neste navegador.</div>
+        <div style="font-size:13px;">Cadastre aqui os anúncios encontrados nos portais para somar os custos e acompanhar as visitas. Os dados ficam neste navegador; use "Compartilhar caderno" para enviar a outra pessoa.</div>
       </div>
     `;
     return;
@@ -1036,38 +1165,45 @@ function renderListingsNotebook() {
   };
 
   listEl.innerHTML = items.map(it => {
-    const total = (Number(it.rent) || 0) + (Number(it.cond) || 0);
-    const digits = (it.contact || '').replace(/\D/g, '');
-    const waLink = digits.length >= 10 ? `https://wa.me/${digits.startsWith('55') ? digits : '55' + digits}` : '';
+    const wa = whatsappDigits(it.contact);
+    const inCompare = state.persisted.compareListings.includes(it.id);
 
     return `
       <article class="card entity-card" style="margin-bottom:10px;">
         <div>
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <div>
+            <div style="min-width:0;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-                <span class="badge ${statusBadge[it.status] || 'badge-slate'}">${it.status}</span>
-                <span class="badge badge-green">${it.bairro}</span>
+                <span class="badge ${statusBadge[it.status]}">${esc(it.status)}</span>
+                <span class="badge badge-green">${esc(it.bairro)}</span>
+                ${checkedBadge(it)}
               </div>
-              <h4 style="font-size:15px;font-weight:700;margin:0;">${it.title}</h4>
+              <h4 class="user-text" style="font-size:15px;font-weight:700;margin:0;">${esc(it.title)}</h4>
             </div>
             <div style="text-align:right;">
-              <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;color:var(--brand);">${fmtMoney(total)}/mês</div>
-              <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted);">Alug. ${fmtMoney(it.rent)} + Cond. ${fmtMoney(it.cond)}</div>
+              <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;color:var(--brand);">${monthlyLabel(it)}</div>
+              <div style="font-family:var(--font-mono);font-size:11px;color:var(--ink-muted);">Alug. ${fmtMoneyOr(it.rent)} + Cond. ${fmtMoneyOr(it.cond)}</div>
             </div>
           </div>
-          ${it.notes ? `<p style="font-size:13px;color:var(--ink-secondary);margin:8px 0 0;">${it.notes}</p>` : ''}
-          ${it.contact ? `<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:6px;"><strong style="color:var(--ink);">Contato:</strong> ${it.contact}</div>` : ''}
+          <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:8px;">
+            <strong style="color:var(--ink);">Entrada:</strong> ${entryLabel(it)}<br>
+            <strong style="color:var(--ink);">Garantia:</strong> ${esc(it.guarantee)} · <strong style="color:var(--ink);">A pé:</strong> ${walkLabel(it)}${it.rating ? ` · <strong style="color:var(--ink);">Nota:</strong> ${it.rating}/5` : ''}<br>
+            <strong style="color:var(--ink);">Perto, para o Elyan:</strong> ${familyLabel(it)}
+          </div>
+          ${it.notes ? `<p class="user-text" style="font-size:13px;color:var(--ink-secondary);margin:8px 0 0;">${esc(it.notes)}</p>` : ''}
+          ${it.contact ? `<div class="user-text" style="font-size:12.5px;color:var(--ink-secondary);margin-top:6px;"><strong style="color:var(--ink);">Contato:</strong> ${esc(it.contact)}</div>` : ''}
         </div>
         <div class="card-divider" style="justify-content:space-between;align-items:center;">
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <select class="select-input" style="width:auto;padding:5px 8px;font-size:12px;" data-listing-status="${it.id}">
-              ${Object.keys(statusBadge).map(s => `<option value="${s}" ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            <select class="select-input" aria-label="Status do imóvel" style="width:auto;padding:5px 8px;font-size:12px;" data-listing-status="${esc(it.id)}">
+              ${STATUS.map(s => `<option value="${s}" ${it.status === s ? 'selected' : ''}>${s}</option>`).join('')}
             </select>
-            ${waLink ? `<a class="btn btn-soft btn-xs" href="${waLink}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
-            ${it.url ? `<a class="btn btn-secondary btn-xs" href="${it.url}" target="_blank" rel="noopener noreferrer">Abrir anúncio</a>` : ''}
+            ${wa ? `<a class="btn btn-soft btn-xs" href="https://wa.me/${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
+            ${it.url ? `<a class="btn btn-secondary btn-xs" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${it.estimated ? 'Abrir site' : 'Abrir anúncio'}</a>` : ''}
+            <button class="btn btn-xs btn-secondary" data-listing-cmp="${esc(it.id)}">${inCompare ? 'No comparador' : '+ Comparar'}</button>
+            <button class="btn btn-xs btn-secondary" data-listing-edit="${esc(it.id)}">Editar</button>
           </div>
-          <button class="btn btn-xs btn-secondary" data-listing-del="${it.id}">Remover</button>
+          <button class="btn btn-xs btn-secondary" data-listing-del="${esc(it.id)}">Remover</button>
         </div>
       </article>
     `;
@@ -1076,21 +1212,25 @@ function renderListingsNotebook() {
   listEl.querySelectorAll('[data-listing-status]').forEach(sel => {
     sel.addEventListener('change', () => {
       const target = state.persisted.listings.find(x => x.id === sel.dataset.listingStatus);
-      if (target) {
-        target.status = sel.value;
-        savePersisted();
-        renderListingsNotebook();
-      }
+      if (!target) return;
+      target.status = sel.value;
+      target.updatedAt = Date.now();
+      persistNotebook('Status atualizado');
     });
   });
-
+  listEl.querySelectorAll('[data-listing-cmp]').forEach(btn => {
+    btn.addEventListener('click', () => toggleCompareListing(btn.dataset.listingCmp));
+  });
+  listEl.querySelectorAll('[data-listing-edit]').forEach(btn => {
+    btn.addEventListener('click', () => editListing(btn.dataset.listingEdit));
+  });
   listEl.querySelectorAll('[data-listing-del]').forEach(btn => {
     btn.addEventListener('click', () => {
-      state.persisted.listings = state.persisted.listings.filter(x => x.id !== btn.dataset.listingDel);
-      savePersisted();
-      updateNavCounts();
-      renderListingsNotebook();
-      showToast('Imóvel removido do caderno');
+      const id = btn.dataset.listingDel;
+      state.persisted.listings = state.persisted.listings.filter(x => x.id !== id);
+      state.persisted.compareListings = state.persisted.compareListings.filter(x => x !== id);
+      if (state.editingId === id) resetListingForm();
+      persistNotebook('Imóvel removido do caderno');
     });
   });
 }
@@ -1116,8 +1256,60 @@ function renderChecklist() {
   });
 }
 
-// TAB 4: Comparar Bairros
+// TAB 4: Comparar imóveis salvos e bairros
+function toggleCompareListing(id) {
+  const list = state.persisted.compareListings;
+  const idx = list.indexOf(id);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    if (list.length >= 3) list.shift();
+    list.push(id);
+  }
+  persistNotebook(idx >= 0 ? 'Removido do comparador' : 'Adicionado ao comparador (máx. 3)');
+}
+
+function renderListingCompare() {
+  const items = state.persisted.listings;
+  const picks = document.getElementById('compare-listing-pills');
+  const wrap = document.getElementById('compare-listings-container');
+
+  picks.innerHTML = items.length ? items.map(it => {
+    const active = state.persisted.compareListings.includes(it.id);
+    return `<button class="chip-toggle ${active ? 'active' : ''}" aria-pressed="${active}" data-cmp-listing="${esc(it.id)}">${active ? '✓ ' : '+ '}${esc(it.title)}</button>`;
+  }).join('') : '<span style="font-size:13px;color:var(--ink-secondary);">Salve imóveis no caderno para compará-los aqui.</span>';
+  picks.querySelectorAll('[data-cmp-listing]').forEach(btn => {
+    btn.addEventListener('click', () => toggleCompareListing(btn.dataset.cmpListing));
+  });
+
+  const chosen = state.persisted.compareListings.map(id => items.find(x => x.id === id)).filter(Boolean);
+  if (!chosen.length) {
+    wrap.innerHTML = '';
+    return;
+  }
+  const rows = [
+    ['Custo por mês', it => `<strong>${monthlyLabel(it)}</strong>`],
+    ['Custo de entrada', entryLabel],
+    ['A pé até o Seminário', walkLabel],
+    ['Garantia', it => esc(it.guarantee)],
+    ['Nota da visita', it => (it.rating ? `${it.rating}/5` : 'Sem nota')],
+    ['Perto, para o Elyan', familyLabel],
+    ['Bairro', it => esc(it.bairro)],
+    ['Situação', it => `${esc(it.status)}<br>${checkedBadge(it)}`],
+    ['Anotações', it => `<span class="user-text">${esc(it.notes) || '—'}</span>`]
+  ];
+  wrap.innerHTML = `
+    <div class="card compare-table-wrap">
+      <table class="compare-table">
+        <thead><tr><th>Critério</th>${chosen.map(it => `<th class="user-text">${esc(it.title)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(([label, fn]) => `<tr><th>${label}</th>${chosen.map(it => `<td>${fn(it)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function renderCompareTab() {
+  renderListingCompare();
   const selector = document.getElementById('compare-pills');
   selector.innerHTML = BAIRROS.map(b => {
     const active = state.persisted.compare.includes(b.id);
@@ -1151,6 +1343,7 @@ function renderCompareTab() {
     { label: 'Casa / 3+ Quartos', fn: b => `<strong style="font-family:var(--font-mono);">${fmtMoney(b.rent3Min)} – ${fmtMoney(b.rent3Max)}</strong>` },
     { label: 'Transporte & Metrô', fn: b => `${b.metroInfo}<br><span style="color:var(--ink-secondary);font-size:12px;">Ônibus: ${b.busLines.join(', ')}</span>` },
     { label: 'Igreja IPB próxima', fn: b => { const c = ENTITY_MAP.get(b.nearestChurchId); return c ? `<strong>${c.short}</strong> (${fmtKm(c.straightKm)})` : '—'; } },
+    { label: 'Para o Elyan (Google Maps)', fn: b => `<div style="display:flex;flex-wrap:wrap;gap:6px;">${familyLinks(b.name)}</div>` },
     {
       label: 'Ações',
       fn: b => `
@@ -1302,8 +1495,9 @@ function exportWhatsAppSummary() {
   if (state.persisted.listings.length) {
     lines.push('*Imóveis anotados no caderno:*');
     state.persisted.listings.forEach(it => {
-      const total = (Number(it.rent) || 0) + (Number(it.cond) || 0);
-      lines.push(`- [${it.status}] ${it.title} (${it.bairro}) — Total ${fmtMoney(total)}/mês${it.contact ? ` · ${it.contact}` : ''}`);
+      const total = monthlyTotal(it);
+      const price = total === null ? 'preço a consultar' : `Total ${fmtMoney(total)}/mês${it.estimated ? ' (estimativa)' : ''}`;
+      lines.push(`- [${it.status}] ${it.title} (${it.bairro}) — ${price}${it.contact ? ` · ${it.contact}` : ''}`);
     });
   } else {
     lines.push('Contatos iniciais prioritários:');
@@ -1401,42 +1595,19 @@ function initEvents() {
   const bairroSel = document.getElementById('listing-bairro');
   bairroSel.innerHTML = BAIRROS.map(b => `<option value="${b.name}">${b.name}</option>`).join('');
 
-  document.getElementById('listing-form').addEventListener('submit', e => {
-    e.preventDefault();
-    const title = document.getElementById('listing-title').value.trim();
-    const bairro = document.getElementById('listing-bairro').value;
-    const rent = Number(document.getElementById('listing-rent').value) || 0;
-    const cond = Number(document.getElementById('listing-cond').value) || 0;
-    const contact = document.getElementById('listing-contact').value.trim();
-    const url = document.getElementById('listing-url').value.trim();
-    const notes = document.getElementById('listing-notes').value.trim();
-
-    if (!title) {
-      showToast('Informe um título ou rua para o imóvel');
-      return;
-    }
-
-    state.persisted.listings.unshift({
-      id: 'lst-' + Date.now(),
-      title,
-      bairro,
-      rent,
-      cond,
-      contact,
-      url,
-      notes,
-      status: 'Analisando'
-    });
-    savePersisted();
-    e.target.reset();
-    updateNavCounts();
-    renderListingsNotebook();
-    showToast('Imóvel salvo no caderno do Brício!');
-  });
+  document.getElementById('listing-guarantee').innerHTML = GARANTIAS.map(g => `<option>${g}</option>`).join('');
+  resetListingForm();
+  document.getElementById('listing-form').addEventListener('submit', submitListingForm);
+  document.getElementById('listing-cancel').addEventListener('click', resetListingForm);
+  document.getElementById('btn-share-notebook').addEventListener('click', shareNotebook);
+  document.getElementById('import-accept').addEventListener('click', acceptImport);
+  document.getElementById('import-dismiss').addEventListener('click', clearImport);
+  window.addEventListener('hashchange', readSharedNotebook);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   initEvents();
+  readSharedNotebook();
 
   mapCtrl = new RealMapController('real-map', {
     onSelect: id => selectEntity(id, { fly: false }),
