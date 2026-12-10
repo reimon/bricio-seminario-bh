@@ -3,12 +3,13 @@ import {
   BAIRROS,
   OPCOES_MORADIA,
   IMOVEIS_CATALOGO,
+  IMOVEIS_CATALOGO_GEO,
   IGREJAS,
   IMOBILIARIAS,
   ESTACOES_METRO,
   CHECKLIST_VISITA
-} from './data.js?v=2';
-import { RealMapController } from './map.js?v=2';
+} from './data.js?v=3';
+import { RealMapController } from './map.js?v=3';
 import {
   STATUS,
   GARANTIAS,
@@ -23,13 +24,14 @@ import {
   mergeListings,
   encodeShareHash,
   decodeShareHash
-} from './caderno.js?v=2';
+} from './caderno.js?v=3';
 
 const STORAGE_KEY = 'bricio_seminario_bh_state_v2';
 
 const ALL_ENTITIES = [
   { ...SEMINARIO, straightKm: 0, estRoadKm: 0, walkMin: 0, bikeMin: 0, carMin: 0 },
   ...BAIRROS,
+  ...IMOVEIS_CATALOGO_GEO,
   ...IGREJAS,
   ...IMOBILIARIAS,
   ...ESTACOES_METRO
@@ -291,7 +293,8 @@ function syncDecisionUI() {
     mapCtrl.updateBairroMarkers({
       roomMode: state.roomMode,
       matchSet,
-      selectedId: state.selectedId
+      selectedId: state.selectedId,
+      maxTotalBudget: state.maxTotalBudget
     });
   }
 
@@ -419,6 +422,7 @@ function renderInspector() {
 
   let badgeHtml = '';
   if (item.type === 'objetivo') badgeHtml = '<span class="badge badge-green">Objetivo Central · Seminário</span>';
+  else if (item.type === 'moradia') badgeHtml = `<span class="badge badge-green">${item.modalidadeLabel} · ${item.bairro}</span>`;
   else if (item.type === 'bairro') badgeHtml = item.group === 'divisa'
     ? '<span class="badge badge-green">Bairro · Divisa Direta</span>'
     : '<span class="badge badge-blue">Bairro · 5 a 15 min</span>';
@@ -427,7 +431,7 @@ function renderInspector() {
   else badgeHtml = '<span class="badge badge-blue">Metrô / Referência</span>';
 
   let routeHtml = '';
-  if (item.id === SEMINARIO.id) {
+  if (item.id === SEMINARIO.id || item.campus) {
     routeHtml = `
       <div class="alert-box alert-box-green">
         <strong>Moradia no próprio campus:</strong> ${SEMINARIO.campusHousing}
@@ -441,7 +445,7 @@ function renderInspector() {
     const sourceTag = r?.loading
       ? 'Calculando rota real pelas ruas...'
       : (r?.isRealStreet ? 'Rota real pelas ruas (OpenStreetMap)' : 'Estimativa a partir da distância em linha reta');
-    const originNote = item.type === 'bairro' ? ' · saindo do centro do bairro' : '';
+    const originNote = item.type === 'bairro' || item.type === 'moradia' ? ' · saindo do centro do bairro' : '';
 
     routeHtml = `
       <div class="route-box">
@@ -464,7 +468,46 @@ function renderInspector() {
   }
 
   let detailsHtml = '';
-  if (item.type === 'bairro') {
+  if (item.type === 'moradia') {
+    const total = monthlyTotal(item);
+    const waText = encodeURIComponent(`Olá! Vi a referência "${item.title}" (${item.bairro}, ${item.rua}) e gostaria de verificar unidades disponíveis para locação próximo ao Seminário RDNE. Podemos conversar?`);
+    detailsHtml = `
+      ${item.campus ? '' : '<div class="alert-box"><strong>Referência de preço, não é anúncio.</strong> O pino mostra uma posição aproximada no bairro.</div>'}
+      <div class="metric-grid">
+        <div class="metric-box">
+          <div class="metric-label">Total estimado/mês</div>
+          <div class="metric-val" style="color:var(--brand);">${total === null ? item.totalLabel : `~${fmtMoney(total)}/mês`}</div>
+          <div class="metric-sub">${total === null ? 'na secretaria do Seminário' : `Alug. ${fmtMoney(item.rent)} + Cond. ${fmtMoney(item.cond)}`}</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Quartos / Área</div>
+          <div class="metric-val" style="font-size:13px;">${item.quartos}</div>
+          <div class="metric-sub">${item.area} · ${item.vagas}</div>
+        </div>
+      </div>
+
+      <div class="info-list">
+        <div class="info-row"><strong>${item.campus ? 'Endereço' : 'Região de referência'}</strong><span>${item.rua}</span></div>
+        <div class="info-row"><strong>Detalhes</strong><span>${item.detalhes}</span></div>
+        <div class="info-row">
+          <strong>${item.campus ? 'Contato' : 'Quem consultar sobre imóveis assim'} (${item.responsavel})</strong>
+          <span>
+            ${item.phone ? `Tel: <a href="tel:+${item.phoneRaw}"><strong>${item.phone}</strong></a>` : ''}
+            ${item.whatsapp ? ` · WhatsApp: <a href="https://wa.me/${item.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer"><strong>${item.whatsapp}</strong></a>` : ''}
+            ${item.email ? `<br>E-mail: <a href="mailto:${item.email}">${item.email}</a>` : ''}
+          </span>
+        </div>
+      </div>
+
+      <div class="card-divider">
+        ${item.phoneRaw ? `<a class="btn btn-primary btn-sm" href="tel:+${item.phoneRaw}">Ligar ${item.phone}</a>` : ''}
+        ${item.whatsappRaw ? `<a class="btn btn-soft btn-sm" href="https://wa.me/${item.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
+        ${item.email ? `<a class="btn btn-secondary btn-sm" href="mailto:${item.email}">E-mail</a>` : ''}
+        <a class="btn btn-secondary btn-sm" href="${item.url}" target="_blank" rel="noopener noreferrer">${item.campus ? 'Site' : 'Buscar anúncios'}</a>
+        <button class="btn btn-secondary btn-sm" data-save-moradia="${item.id}">+ Caderno</button>
+      </div>
+    `;
+  } else if (item.type === 'bairro') {
     const church = ENTITY_MAP.get(item.nearestChurchId);
     const imobs = item.nearestImobIds.map(id => ENTITY_MAP.get(id)).filter(Boolean);
     const inCompare = state.persisted.compare.includes(item.id);
@@ -660,6 +703,8 @@ function renderInspector() {
     });
   });
 
+  panel.querySelector('[data-save-moradia]')?.addEventListener('click', () => saveReference(item));
+
   document.getElementById('copy-inspector-btn')?.addEventListener('click', () => {
     const lines = [item.name || item.title];
     if (item.address) lines.push(`Endereço: ${item.address}${item.cep ? ` (CEP ${item.cep})` : ''}`);
@@ -804,7 +849,7 @@ function renderImoveisTab() {
           ${it.phoneRaw ? `<a class="btn btn-primary btn-sm" href="tel:+${it.phoneRaw}">Ligar ${it.phone}</a>` : ''}
           ${it.whatsappRaw ? `<a class="btn btn-soft btn-sm" href="https://wa.me/${it.whatsappRaw}?text=${waText}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
           ${it.email ? `<a class="btn btn-secondary btn-sm" href="mailto:${it.email}?subject=${encodeURIComponent('Interesse em locação - ' + it.bairro)}">E-mail</a>` : ''}
-          <button class="btn btn-secondary btn-sm" data-cat-map="${it.campus ? SEMINARIO.id : it.bairroId}">Mapa</button>
+          <button class="btn btn-secondary btn-sm" data-cat-map="${it.id}">Mapa</button>
           <a class="btn btn-secondary btn-sm" href="${it.url}" target="_blank" rel="noopener noreferrer">${it.campus ? 'Site' : 'Buscar anúncios'}</a>
           <button class="btn btn-secondary btn-sm" data-cat-save="${it.id}">+ Caderno</button>
           <button class="btn btn-secondary btn-sm" data-cat-copy="${copyStr.replace(/"/g, '&quot;')}">Copiar</button>
@@ -824,17 +869,7 @@ function renderImoveisTab() {
     btn.addEventListener('click', () => {
       const it = IMOVEIS_CATALOGO.find(x => x.id === btn.dataset.catSave);
       if (!it) return;
-      addListing({
-        title: it.title,
-        bairro: it.bairro,
-        rent: it.rent,
-        cond: it.cond,
-        contact: [it.responsavel, it.phone, it.whatsapp, it.email].filter(Boolean).join(' · '),
-        url: it.url,
-        notes: `${it.rua} (${it.quartos}, ${it.area})`,
-        estimated: true,
-        walkMin: it.campus ? 0 : null
-      }, 'Referência salva no caderno. Edite quando achar o anúncio real.');
+      saveReference(it);
     });
   });
 
@@ -1019,6 +1054,20 @@ function addListing(data, message) {
   }
   state.persisted.listings.unshift(normalizeListing({ ...data, id: newListingId(), updatedAt: Date.now() }));
   persistNotebook(message);
+}
+
+function saveReference(it) {
+  addListing({
+    title: it.title,
+    bairro: it.bairro,
+    rent: it.rent,
+    cond: it.cond,
+    contact: [it.responsavel, it.phone, it.whatsapp, it.email].filter(Boolean).join(' · '),
+    url: it.url,
+    notes: `${it.rua} (${it.quartos}, ${it.area})`,
+    estimated: true,
+    walkMin: it.campus ? 0 : null
+  }, 'Referência salva no caderno. Edite quando achar o anúncio real.');
 }
 
 function checkedBadge(it) {

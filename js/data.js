@@ -2744,6 +2744,29 @@ export const METRO_LINE_COORDS = [
   [-19.90614, -43.91309]
 ];
 
+// Referências no mapa. Não há endereço exato: pinLat/pinLng só espalham os pinos em volta do centro do bairro
+// para não ficarem sobrepostos. Distância e rota usam lat/lng, que é o centro do bairro (ou o Seminário, no campus).
+const BAIRRO_LOOKUP = new Map(BAIRROS.map(b => [b.id, b]));
+const PIN_SLOTS = new Map();
+
+export const IMOVEIS_CATALOGO_GEO = IMOVEIS_CATALOGO.map(item => {
+  const base = item.campus ? SEMINARIO : BAIRRO_LOOKUP.get(item.bairroId);
+  const slot = PIN_SLOTS.get(base.id) || 0;
+  PIN_SLOTS.set(base.id, slot + 1);
+
+  const angle = slot * 2.399963 + 0.4;
+  const radius = item.campus ? 0.0006 : 0.0014 + (slot % 4) * 0.00065;
+  return withDist({
+    ...item,
+    type: 'moradia',
+    short: item.title.split('—')[0].trim(),
+    lat: base.lat,
+    lng: base.lng,
+    pinLat: +(base.lat + Math.sin(angle) * radius).toFixed(6),
+    pinLng: +(base.lng + Math.cos(angle) * radius * 1.08).toFixed(6)
+  });
+});
+
 export const CHECKLIST_VISITA = [
   { id: 'ck-campus', text: 'Confirmar com o Seminário RDNE ((31) 7240-5524) se há vaga em apartamento/alojamento interno' },
   { id: 'ck-total', text: 'Somar custo TOTAL mensal real: aluguel + condomínio + IPTU + seguro incêndio + água/gás' },

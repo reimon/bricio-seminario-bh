@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../js/caderno.js';
-import { BAIRROS, IMOVEIS_CATALOGO, OPCOES_MORADIA } from '../js/data.js';
+import { BAIRROS, IMOVEIS_CATALOGO, IMOVEIS_CATALOGO_GEO, OPCOES_MORADIA } from '../js/data.js';
 
 const item = over => c.normalizeListing({ id: 'lst-1', title: 'Apê', rent: 2000, cond: 300, ...over });
 
@@ -65,4 +65,13 @@ test('campus não tem preço inventado e toda referência tem bairro', () => {
   OPCOES_MORADIA.filter(o => o.id.startsWith('op-campus')).forEach(o => assert.equal(o.custoRef, null));
   const ids = new Set(BAIRROS.map(b => b.id));
   IMOVEIS_CATALOGO.forEach(i => assert.ok(ids.has(i.bairroId), i.id));
+});
+
+test('todas as moradias têm pino próprio, e a distância sai do centro do bairro', () => {
+  assert.equal(IMOVEIS_CATALOGO_GEO.length, IMOVEIS_CATALOGO.length);
+  assert.equal(new Set(IMOVEIS_CATALOGO_GEO.map(i => `${i.pinLat},${i.pinLng}`)).size, IMOVEIS_CATALOGO.length);
+  IMOVEIS_CATALOGO_GEO.forEach(i => {
+    const expected = i.campus ? 0 : BAIRROS.find(b => b.id === i.bairroId).straightKm;
+    assert.equal(i.straightKm, expected, i.id);
+  });
 });

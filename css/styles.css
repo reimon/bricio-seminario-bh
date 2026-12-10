@@ -780,6 +780,103 @@ button, input, select, textarea {
   outline: 3px solid rgba(0, 77, 43, 0.35);
 }
 
+/* Lollipop Housing Pins (inspired by user reference) */
+.pin-lollipop {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  transform: translate(-14px, -100%);
+  cursor: pointer;
+}
+
+.pin-lollipop-stem-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pin-lollipop-head {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: #004D2B;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  transition: transform 0.12s ease;
+}
+
+.pin-lollipop.mode-quarto .pin-lollipop-head { background: #9A6700; }
+.pin-lollipop.mode-1q .pin-lollipop-head { background: #004D2B; }
+.pin-lollipop.mode-2q .pin-lollipop-head { background: #185A82; }
+.pin-lollipop.mode-3q .pin-lollipop-head { background: #5B3E8C; }
+
+.pin-lollipop-stem {
+  width: 2px;
+  height: 12px;
+  background: #2C3A32;
+}
+
+.pin-lollipop-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #5B7D6D;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.pin-lollipop-label {
+  position: absolute;
+  left: 34px;
+  top: 0;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 2px 7px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  white-space: nowrap;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.pin-lollipop-label-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.pin-lollipop-label-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--brand);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pin-lollipop:hover .pin-lollipop-head,
+.pin-lollipop.pin-selected .pin-lollipop-head {
+  transform: scale(1.16);
+}
+
+.pin-lollipop.pin-selected .pin-lollipop-head {
+  outline: 3px solid rgba(0, 77, 43, 0.35);
+}
+
+.pin-lollipop.pin-overbudget {
+  opacity: 0.38;
+}
+
 .ring-label {
   font-family: var(--font-mono);
   font-size: 11px;

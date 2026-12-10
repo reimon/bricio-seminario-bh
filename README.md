@@ -7,7 +7,7 @@ Sistema web estático (leve, rápido, sem necessidade de build ou banco de dados
 * **Mapa interativo (Leaflet):** camadas OpenStreetMap, Esri e satélite, anéis de 1 a 4 km, Linha 1 do Metrô, faixas de aluguel nos 23 bairros, 10 igrejas IPB e as imobiliárias com endereço físico.
 * **Rotas pelas ruas (OSRM / FOSSGIS):** trajeto a pé ou de carro até a Rua Joviano Naves, 301, com atalhos para Google Maps e Waze. Nos bairros, a rota sai do centro do bairro.
 * **Filtro de orçamento e Top 3:** tipo de imóvel, orçamento mensal total e meio de transporte, com opção de evitar a travessia do Anel Rodoviário a pé.
-* **Referências de preço:** 67 perfis típicos por bairro com valores **estimados**. Não são anúncios. O preço da moradia no campus aparece como "a consultar".
+* **Referências de preço:** 67 perfis típicos por bairro com valores **estimados**. Não são anúncios, e os pinos no mapa têm posição aproximada no bairro. O preço da moradia no campus aparece como "a consultar".
 * **Busca para alugar:** links por bairro nos portais e 18 imobiliárias locais com mensagem de WhatsApp pronta.
 * **Caderno de imóveis:** anúncios reais com data de verificação, custo mensal, custo de entrada, garantia, nota da visita e itens para o Elyan (escola, posto de saúde, pediatra). Permite comparar até 3 imóveis.
 * **Seminário e igrejas IPB:** contatos, cultos e aviso sobre os 18 apartamentos para famílias e 22 alojamentos para solteiros no campus.
@@ -29,7 +29,7 @@ Abra `http://localhost:8088` no navegador.
 
 Testes (Node 22+, sem instalar dependências): `node --test test/*.mjs`
 
-Ao alterar CSS ou JS, o Nginx já faz o navegador conferir a versão nova. O `?v=2` nos endereços serve para descartar o cache de 7 dias da versão anterior; se um dia mudar esse número, mude em `index.html`, `js/app.js` e `js/map.js` ao mesmo tempo.
+Ao alterar CSS ou JS, o Nginx já faz o navegador conferir a versão nova. O `?v=3` nos endereços serve para descartar o cache de versões anteriores; se um dia mudar esse número, mude em `index.html`, `js/app.js` e `js/map.js` ao mesmo tempo.
 
 ---
 
