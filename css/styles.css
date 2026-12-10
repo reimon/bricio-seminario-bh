@@ -1347,3 +1347,85 @@ button, input, select, textarea {
     scroll-margin-top: 185px;
   }
 }
+
+/* Mapa ampliado: ocupa a janela inteira, com os detalhes ao lado (ou embaixo, no celular) */
+.map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html:not(.map-expanded) #btn-map-details {
+  display: none;
+}
+
+.map-expanded,
+.map-expanded body {
+  overflow: hidden;
+}
+
+.map-expanded .map-workspace {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  background: var(--surface);
+}
+
+.map-expanded .map-workspace.show-details {
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+
+.map-expanded .map-workspace > .card {
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+}
+
+.map-expanded .map-canvas-wrap {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.map-expanded #real-map {
+  position: absolute;
+  inset: 0;
+}
+
+.map-expanded .inspector-panel {
+  display: none;
+  max-height: none;
+}
+
+.map-expanded .show-details .inspector-panel {
+  display: flex;
+}
+
+.map-expanded .map-workspace.show-details > .inspector-panel {
+  border-left: 1px solid var(--border);
+}
+
+@media (max-width: 1080px) {
+  .map-expanded .map-workspace.show-details {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 42%;
+  }
+  .map-expanded .map-workspace.show-details > .inspector-panel {
+    border-left: 0;
+    border-top: 1px solid var(--border-strong);
+  }
+  .map-expanded .layer-toggles {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .map-expanded .layer-toggles .chip-toggle {
+    flex-shrink: 0;
+  }
+  .map-expanded .map-legend {
+    display: none;
+  }
+}

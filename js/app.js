@@ -1504,7 +1504,39 @@ function renderIgrejasTab() {
   });
 }
 
+let mapExpanded = false;
+let scrollBeforeExpand = 0;
+
+function setMapDetails(open) {
+  document.getElementById('map-anchor').classList.toggle('show-details', open);
+  const btn = document.getElementById('btn-map-details');
+  btn.textContent = open ? 'Ocultar detalhes' : 'Ver detalhes';
+  btn.setAttribute('aria-expanded', String(open));
+}
+
+// O CSS já cobre a janela inteira; a tela cheia nativa é um extra, pois o iPhone não a oferece.
+// Ela é pedida na página toda para que os avisos (toast) continuem visíveis.
+function setMapExpanded(expanded) {
+  if (expanded === mapExpanded) return;
+  mapExpanded = expanded;
+  if (expanded) scrollBeforeExpand = window.scrollY;
+
+  setMapDetails(false);
+  document.documentElement.classList.toggle('map-expanded', expanded);
+  document.getElementById('btn-expand-map').textContent = expanded ? 'Reduzir' : 'Ampliar mapa';
+
+  if (expanded) {
+    document.documentElement.requestFullscreen?.()
+      .then(() => { if (!mapExpanded) return document.exitFullscreen(); })
+      .catch(() => {});
+  } else {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    window.scrollTo({ top: scrollBeforeExpand, behavior: 'instant' });
+  }
+}
+
 function switchTab(tab) {
+  if (tab !== 'mapa') setMapExpanded(false);
   state.tab = tab;
   document.querySelectorAll('.nav-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
@@ -1602,6 +1634,16 @@ function initEvents() {
   });
 
   document.getElementById('btn-reset-map').addEventListener('click', () => mapCtrl?.resetView());
+  document.getElementById('btn-expand-map').addEventListener('click', () => setMapExpanded(!mapExpanded));
+  document.getElementById('btn-map-details').addEventListener('click', e => {
+    setMapDetails(e.currentTarget.getAttribute('aria-expanded') !== 'true');
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) setMapExpanded(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') setMapExpanded(false);
+  });
 
   document.querySelectorAll('[data-ifilter]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1659,7 +1701,10 @@ document.addEventListener('DOMContentLoaded', () => {
   readSharedNotebook();
 
   mapCtrl = new RealMapController('real-map', {
-    onSelect: id => selectEntity(id, { fly: false }),
+    onSelect: id => {
+      if (mapExpanded) setMapDetails(true);
+      selectEntity(id, { fly: false });
+    },
     onRouteUpdate: info => {
       state.routeInfo = info;
       renderInspector();

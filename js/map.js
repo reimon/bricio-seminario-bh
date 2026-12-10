@@ -114,6 +114,9 @@ export class RealMapController {
     this.drawSeminarioMarker();
     this.drawStaticMarkers();
 
+    // Redesenha o mapa sempre que a área muda (tela cheia, painel de detalhes, giro do celular)
+    new ResizeObserver(() => this.map.invalidateSize({ pan: true, animate: false })).observe(this.map.getContainer());
+
     this.map.on('zoomend', () => {
       if (this._lastFilterArgs) {
         this.updateMoradiaMarkers(this._lastFilterArgs);
